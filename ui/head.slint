@@ -1,0 +1,54 @@
+// The answer first: the Windows volume in one plain sentence (is it encrypted, where is its
+// key), under the bar.
+
+import { Theme, Type } from "@vibeware";
+import { HeadInfo } from "types.slint";
+import { StateDot } from "volumes.slint";
+
+export component HeadStrip inherits Rectangle {
+    in property <HeadInfo> h;
+    background: Theme.bg;
+    min-height: lay.preferred-height;
+    accessible-role: AccessibleRole.text;
+    accessible-label: "Summary";
+    accessible-value: root.h.text;
+
+    lay := HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: start;
+            padding-top: 4px;
+            StateDot { state: root.h.state; size: 10px; }
+        }
+        VerticalLayout {
+            spacing: 3px;
+            horizontal-stretch: 1;
+            Text {
+                text: root.h.text;
+                font-size: Type.body;
+                font-weight: Type.strong;
+                color: root.h.state == 4 ? Theme.danger-text : Theme.ink;
+                wrap: word-wrap;
+                min-height: self.preferred-height;
+                accessible-role: none;
+            }
+            for n in root.h.notes: Text {
+                text: n;
+                font-size: Type.small;
+                color: Theme.ink-2;
+                wrap: word-wrap;
+                min-height: self.preferred-height;
+                accessible-role: none;
+            }
+        }
+    }
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.line;
+    }
+}

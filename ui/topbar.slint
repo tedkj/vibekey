@@ -1,0 +1,200 @@
+// The top bar: Refresh, Read keys (shield: one admin prompt), Save card, Forget keys while
+// keys are held, Suspend or Resume (shield), the Portable chip, Copy report, theme and About.
+// It draws; Rust decides.
+
+import { Theme, Type, Icons, Button, ButtonKind, IconButton, Chamfer, TipArea } from "@vibeware";
+import { Brand } from "brand.slint";
+import { AppIcons } from "app-icons.slint";
+
+// "Portable": the copy runs from a stick, settings beside the exe.
+component Chip inherits Rectangle {
+    in property <string> text;
+    in property <string> tooltip;
+    height: 22px;
+    width: lay.preferred-width;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+    accessible-description: root.tooltip;
+    Chamfer {
+        width: 100%;
+        height: 100%;
+        stroke: Theme.line-strong;
+        cut: 5px;
+    }
+    lay := HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        Text {
+            text: root.text;
+            font-family: Type.mono;
+            font-size: Type.small;
+            color: Theme.ink-2;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+    TipArea { tooltip: root.tooltip; }
+}
+
+export component TopBar inherits Rectangle {
+    in property <bool> refreshing;
+    in property <bool> job-running;
+    in property <bool> has-keys;
+    in property <bool> held;
+    // 0 none, 1 Suspend (Windows volume protected), 2 Resume (suspended).
+    in property <int> suspend-mode;
+    in property <bool> portable;
+    in property <string> portable-tip;
+    in property <bool> inert;
+
+    callback refresh();
+    callback read-keys();
+    callback save-card();
+    callback forget-keys();
+    callback suspend-clicked();
+    callback resume-clicked();
+    callback copy-report() -> bool;
+    callback toggle-theme();
+    callback about();
+
+    height: 48px;
+    background: Theme.bg;
+
+    // Copy's moment of "copied" (the check), as VibeWare's CopyButton shows it.
+    property <bool> copied;
+    settle := Timer {
+        interval: 1500ms;
+        running: false;
+        triggered => {
+            root.copied = false;
+            self.running = false;
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 10px;
+        spacing: 8px;
+        Brand { horizontal-stretch: 0; }
+        Rectangle { width: 6px; }
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: Icons.refresh;
+                label: "Refresh";
+                tooltip: "Read the volumes again (F5)";
+                enabled: !root.refreshing;
+                inert: root.inert;
+                clicked => { root.refresh(); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                text: "Read keys";
+                icon: AppIcons.shield;
+                kind: ButtonKind.primary;
+                tooltip: "Read the protectors and recovery keys (one administrator prompt; run VibeKey in an administrator's session). They stay in locked memory for 10 minutes, never on the clipboard or in a file but the card you save.";
+                enabled: !root.job-running;
+                inert: root.inert;
+                clicked => { root.read-keys(); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                text: "Save card…";
+                icon: AppIcons.save;
+                tooltip: root.has-keys ? "Save a printable recovery card" : "Read keys first";
+                enabled: root.has-keys;
+                inert: root.inert;
+                clicked => { root.save-card(); }
+            }
+        }
+        if root.held: VerticalLayout {
+            alignment: center;
+            Button {
+                text: "Forget keys";
+                icon: AppIcons.forget;
+                kind: ButtonKind.ghost;
+                tooltip: "Wipe the keys read now, before the 10 minutes are up";
+                inert: root.inert;
+                clicked => { root.forget-keys(); }
+            }
+        }
+        if root.suspend-mode == 1: VerticalLayout {
+            alignment: center;
+            Button {
+                text: "Suspend for one restart…";
+                icon: AppIcons.shield;
+                tooltip: "Before a BIOS update or a hardware change (one administrator prompt; run VibeKey in an administrator's session)";
+                enabled: !root.job-running;
+                inert: root.inert;
+                clicked => { root.suspend-clicked(); }
+            }
+        }
+        if root.suspend-mode == 2: VerticalLayout {
+            alignment: center;
+            Button {
+                text: "Resume now";
+                icon: AppIcons.shield;
+                tooltip: "Turn protection back on now (one administrator prompt; run VibeKey in an administrator's session)";
+                enabled: !root.job-running;
+                inert: root.inert;
+                clicked => { root.resume-clicked(); }
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        if root.portable: VerticalLayout {
+            alignment: center;
+            Chip { text: "Portable"; tooltip: root.portable-tip; }
+        }
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: root.copied ? Icons.check : Icons.copy;
+                label: root.copied ? "Copied" : "Copy report";
+                tooltip: "Copy the report as text, without any key (Ctrl+C)";
+                inert: root.inert;
+                enter-presses: false;
+                clicked => {
+                    if (root.copy-report()) {
+                        root.copied = true;
+                        settle.running = true;
+                        settle.restart();
+                    }
+                }
+            }
+        }
+        Rectangle {
+            width: 1px;
+            background: Theme.line;
+        }
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: Icons.theme;
+                label: "Theme";
+                tooltip: Theme.dark ? "Light theme" : "Dark theme";
+                inert: root.inert;
+                clicked => { root.toggle-theme(); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: Icons.info;
+                label: "About";
+                tooltip: "About VibeKey";
+                inert: root.inert;
+                clicked => { root.about(); }
+            }
+        }
+    }
+
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.line;
+    }
+}

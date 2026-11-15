@@ -1,0 +1,265 @@
+// The detail panel for the selected volume: its state in full, the protectors with their key
+// ids and Show key, the backup evidence and the accounts, by section. Long values wrap; one
+// accessibility node per field and per protector (the shown digits are their own node, labelled
+// "Recovery key, shown").
+
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Type, Button, ButtonKind, Icons } from "@vibeware";
+import { DetailInfo, DetailPair, ProtectorRow } from "types.slint";
+import { States, StateDot } from "volumes.slint";
+
+component SectionRow inherits HorizontalLayout {
+    in property <string> text;
+    padding-top: 10px;
+    padding-bottom: 4px;
+    spacing: 10px;
+    Text {
+        text: root.text;
+        font-family: Type.mono;
+        font-size: Type.small;
+        color: Theme.ink-3;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        Rectangle {
+            height: 1px;
+            background: Theme.line;
+        }
+    }
+}
+
+component FieldRow inherits Rectangle {
+    in property <DetailPair> p;
+    accessible-role: list-item;
+    accessible-label: p.key;
+    accessible-description: p.value;
+    min-height: lay.preferred-height;
+    lay := HorizontalLayout {
+        padding-top: root.p.section ? 0px : 2px;
+        padding-bottom: root.p.section ? 0px : 2px;
+        spacing: 12px;
+        if root.p.section: SectionRow { text: root.p.key; }
+        if !root.p.section: Text {
+            width: 130px;
+            text: root.p.key;
+            font-size: Type.small;
+            color: Theme.ink-3;
+            wrap: word-wrap;
+            min-height: self.preferred-height;
+            accessible-role: none;
+        }
+        if !root.p.section: Text {
+            text: root.p.value;
+            font-family: root.p.mono ? Type.mono : Type.ui;
+            font-size: Type.small;
+            color: Theme.ink-2;
+            wrap: word-wrap;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            min-height: self.preferred-height;
+            accessible-role: none;
+        }
+    }
+}
+
+component ProtectorLine inherits Rectangle {
+    in property <ProtectorRow> p;
+    in property <bool> inert;
+    callback toggle();
+    min-height: lay.preferred-height;
+    lay := VerticalLayout {
+        padding-top: 4px;
+        padding-bottom: 4px;
+        spacing: 4px;
+        HorizontalLayout {
+            spacing: 12px;
+            Rectangle {
+                width: 130px;
+                accessible-role: list-item;
+                accessible-label: root.p.kind;
+                accessible-description: root.p.a11y;
+                Text {
+                    width: 100%;
+                    text: root.p.kind;
+                    font-size: Type.small;
+                    color: Theme.ink-2;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+            }
+            HorizontalLayout {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                alignment: start;
+                Text {
+                    text: root.p.key-head;
+                    font-family: Type.mono;
+                    font-size: Type.small;
+                    font-weight: Type.strong;
+                    color: Theme.ink;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+                Text {
+                    text: root.p.key-tail;
+                    font-family: Type.mono;
+                    font-size: Type.small;
+                    color: Theme.ink-3;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    min-width: 0px;
+                    accessible-role: none;
+                }
+            }
+            if root.p.recovery: VerticalLayout {
+                alignment: center;
+                Button {
+                    text: root.p.hide-text;
+                    label: root.p.shown ? "Hide key" : "Show key";
+                    kind: ButtonKind.secondary;
+                    tooltip: root.p.shown ? "Hide the recovery key now" : "Show the 48 digits for 60 seconds";
+                    inert: root.inert;
+                    clicked => { root.toggle(); }
+                }
+            }
+        }
+        if root.p.shown: Rectangle {
+            min-height: digits.preferred-height + 12px;
+            background: Theme.surface-2;
+            digits := Text {
+                x: 12px;
+                width: parent.width - 24px;
+                text: root.p.digits;
+                font-family: Type.mono;
+                font-size: Type.body;
+                font-weight: Type.strong;
+                color: Theme.ink;
+                wrap: word-wrap;
+                vertical-alignment: center;
+                accessible-role: AccessibleRole.text;
+                accessible-label: "Recovery key, shown";
+                accessible-value: root.p.digits;
+            }
+        }
+    }
+}
+
+export component DetailPanel inherits Rectangle {
+    in property <DetailInfo> d;
+    in property <[DetailPair]> pairs;
+    in property <[ProtectorRow]> protectors;
+    in property <string> protectors-note;
+    in property <[DetailPair]> more;
+    in property <bool> inert;
+    callback action();
+    callback toggle-key(int);
+    callback delete-card();
+
+    // No background: the window's own (Theme.surface) is under it (one fill per region).
+    accessible-role: groupbox;
+    accessible-label: "Details";
+
+    if root.d.title != "": sv := ScrollView {
+        // The content is as wide as the panel: long values wrap instead of widening it.
+        content-width: self.visible-width;
+        content-height: content.preferred-height;
+        content := VerticalLayout {
+            width: sv.visible-width;
+            padding-left: 18px;
+            padding-right: 18px;
+            padding-top: 14px;
+            padding-bottom: 14px;
+            spacing: 6px;
+            alignment: start;
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
+                VerticalLayout {
+                    alignment: center;
+                    StateDot { state: root.d.state; size: 10px; }
+                }
+                Text {
+                    text: root.d.title;
+                    font-size: Type.body;
+                    font-weight: Type.strong;
+                    color: Theme.ink;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    min-width: 0px;
+                }
+                Text {
+                    text: root.d.state-word;
+                    font-family: Type.mono;
+                    font-size: Type.small;
+                    color: Theme.as-text(States.color(root.d.state));
+                    vertical-alignment: center;
+                }
+            }
+            Text {
+                text: root.d.line;
+                font-size: Type.body;
+                color: Theme.ink;
+                wrap: word-wrap;
+                min-height: self.preferred-height;
+            }
+            for n in root.d.notes: Text {
+                text: n;
+                font-size: Type.small;
+                color: Theme.ink-2;
+                wrap: word-wrap;
+                min-height: self.preferred-height;
+            }
+            if root.d.card != "": HorizontalLayout {
+                spacing: 10px;
+                padding-top: 4px;
+                Text {
+                    text: root.d.card;
+                    font-size: Type.small;
+                    color: Theme.ink-2;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    min-width: 0px;
+                    horizontal-stretch: 1;
+                }
+                Button {
+                    text: "Delete card file";
+                    icon: Icons.trash;
+                    kind: ButtonKind.secondary;
+                    tooltip: "Delete the saved card permanently (not to the Recycle Bin)";
+                    inert: root.inert;
+                    clicked => { root.delete-card(); }
+                }
+            }
+            for p in root.pairs: FieldRow { p: p; }
+            if root.protectors.length > 0 || root.protectors-note != "": SectionRow { text: "PROTECTORS"; }
+            for p[i] in root.protectors: ProtectorLine {
+                p: p;
+                inert: root.inert;
+                toggle => { root.toggle-key(i); }
+            }
+            if root.protectors-note != "": Text {
+                text: root.protectors-note;
+                font-size: Type.small;
+                color: Theme.ink-2;
+                wrap: word-wrap;
+                min-height: self.preferred-height;
+            }
+            for p in root.more: FieldRow { p: p; }
+            if root.d.action != "": HorizontalLayout {
+                alignment: start;
+                padding-top: 6px;
+                Button {
+                    text: root.d.action;
+                    icon: Icons.external;
+                    kind: ButtonKind.secondary;
+                    inert: root.inert;
+                    clicked => { root.action(); }
+                }
+            }
+        }
+    }
+}

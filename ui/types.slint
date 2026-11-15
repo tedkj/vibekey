@@ -1,0 +1,53 @@
+// The rows and records Rust hands the window. Every string is formatted in Rust; the .slint
+// files only lay them out.
+// State codes (the family's): 0 checking, 1 ok, 2 quiet, 3 warning, 4 broken, 5 unknown.
+
+// One volume.
+export struct VolumeRow {
+    id: int,
+    name: string,        // "C: (Windows)"
+    size: string,        // "1.0 TB"
+    tag: string,         // "Windows", "removable", ""
+    line: string,        // "Encrypted, protected"
+    state: int,
+    selected: bool,
+    a11y: string,        // what a screen reader says about the row
+}
+
+// The line under the bar: the Windows volume in one sentence.
+export struct HeadInfo {
+    state: int,
+    text: string,
+    notes: [string],
+}
+
+// One row of the detail panel: a section title (`section`), or a key and its value.
+export struct DetailPair {
+    key: string,
+    value: string,
+    mono: bool,
+    section: bool,
+}
+
+export struct DetailInfo {
+    title: string,
+    state: int,
+    state-word: string,
+    line: string,
+    notes: [string],
+    action: string,      // a button's text ("Open aka.ms/myrecoverykey"), "" for none
+    card: string,        // "Card file: …" while a saved card exists, "" for none
+}
+
+// A key protector of the selected volume (after Read keys).
+export struct ProtectorRow {
+    id: int,
+    kind: string,        // "Recovery password (48 digits)"
+    key-head: string,    // the key id's first 8 characters (what the recovery screen asks)
+    key-tail: string,    // the rest
+    recovery: bool,      // a recovery password whose key is held: Show key
+    shown: bool,
+    digits: string,      // the 48 digits while shown, "" otherwise
+    hide-text: string,   // "Show key" / "Hide (0:42)"
+    a11y: string,
+}

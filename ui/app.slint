@@ -1,0 +1,277 @@
+// VibeKey's main window. Layout and drawing only; every decision is made in Rust.
+
+import { Theme, Type, TipLayer, Toast, ToastKind } from "@vibeware";
+import { AboutDialog, CheckRow } from "brand.slint";
+import { TopBar } from "topbar.slint";
+import { HeadStrip } from "head.slint";
+import { VolumeList } from "volumes.slint";
+import { DetailPanel } from "detail.slint";
+import { SuspendDialog, SaveDialog } from "dialogs.slint";
+import { VolumeRow, HeadInfo, DetailPair, DetailInfo, ProtectorRow } from "types.slint";
+
+export { VolumeRow, HeadInfo, DetailPair, DetailInfo, ProtectorRow }
+
+export struct ToastItem {
+    id: int,
+    text: string,
+    kind: ToastKind,
+    action: string,
+}
+
+export component AppWindow inherits Window {
+    // A constant title: never a key, never a name from outside.
+    title: "VibeKey";
+    icon: @image-url("../assets/app-128.png");
+    preferred-width: 1100px;
+    preferred-height: 720px;
+    min-width: 900px;
+    min-height: 600px;
+    // The rows' colour: it covers most of the window (one fill per frame, VIBEWARE.md). The
+    // bars and panels draw their own.
+    background: Theme.surface;
+    default-font-family: Type.ui;
+    default-font-size: Type.small;
+    default-font-weight: Type.regular;
+
+    in property <string> version;
+    in property <string> status-left;
+    in property <string> status-right;
+    in property <[ToastItem]> toasts;
+    in-out property <bool> about-open;
+    // About's version line and its install check (the controller's words and states).
+    in property <string> about-line;
+    in property <[CheckRow]> check-rows;
+    in property <bool> checking;
+    in property <bool> checked;
+    in-out property <bool> suspend-open;
+    in-out property <bool> save-open;
+    property <bool> dialog-open: root.about-open || root.suspend-open || root.save-open;
+
+    // ---- the bar ----
+    in property <bool> refreshing;
+    in property <bool> job-running;
+    in property <bool> has-keys;
+    in property <bool> held;
+    in property <int> suspend-mode;
+    // The Suspend dialog's words, and whether it offers Suspend at all (R-KEY-2).
+    in property <string> suspend-text;
+    in property <bool> suspend-can: true;
+    in property <bool> portable;
+    in property <string> portable-tip;
+
+    // ---- the answer, the rows, the detail ----
+    in property <HeadInfo> head;
+    in property <[VolumeRow]> rows;
+    in property <string> rows-empty;
+    in property <int> scroll-to: -1;
+    in property <int> scroll-seq;
+    in property <DetailInfo> detail;
+    in property <[DetailPair]> detail-pairs;
+    in property <[ProtectorRow]> protectors;
+    in property <string> protectors-note;
+    in property <[DetailPair]> detail-more;
+
+    // ---- Save card ----
+    in property <[string]> save-options;
+    in property <int> save-pick;
+    in property <string> save-path;
+    in property <[string]> save-warnings;
+    in property <bool> save-ready;
+    in property <bool> save-busy;
+
+    callback toggle-theme();
+    // About: "Check this install" pressed (the controller runs it on a worker, once at a time),
+    // and the website link.
+    callback check-install();
+    callback open-site();
+    callback toast-action(int);
+    callback toast-dismissed(int);
+    // A dialog closed: toasts behind it get their full time again (a toast in sight but out of
+    // reach must not expire).
+    callback dialogs-closed();
+    callback copy-text(string) -> bool;
+    callback refresh();
+    callback read-keys();
+    callback forget-keys();
+    callback save-card();
+    callback suspend-clicked();
+    callback suspend-confirm();
+    callback resume-clicked();
+    callback row-clicked(int);
+    callback detail-action();
+    callback show-key(int);
+    callback delete-card();
+    callback copy-report() -> bool;
+    callback save-pick-changed(int);
+    callback save-choose();
+    callback save-confirm();
+    callback save-cancel();
+    // A key nothing focused took: Up/Down/Home/End, F5, Ctrl+C. True when Rust used it.
+    callback key(string, bool, bool) -> bool;
+
+    public function focus-list() {
+        list.focus-list();
+    }
+
+    changed dialog-open => {
+        if (!self.dialog-open) {
+            root.dialogs-closed();
+        }
+    }
+
+    keys := FocusScope {
+        focus-on-click: false;
+        // The window's key catcher is no Tab stop: a Tab past a dialog's last button must not land
+        // here, where Escape would not reach the dialog (About v2 has three stops; 2026-11-04).
+        focus-on-tab-navigation: false;
+        key-pressed(e) => {
+            if (!root.dialog-open && root.key(e.text, e.modifiers.control, e.modifiers.shift)) {
+                return accept;
+            }
+            reject
+        }
+
+        VerticalLayout {
+            TopBar {
+                refreshing: root.refreshing;
+                job-running: root.job-running;
+                has-keys: root.has-keys;
+                held: root.held;
+                suspend-mode: root.suspend-mode;
+                portable: root.portable;
+                portable-tip: root.portable-tip;
+                inert: root.dialog-open;
+                refresh => { root.refresh(); }
+                read-keys => { root.read-keys(); }
+                save-card => { root.save-card(); }
+                forget-keys => { root.forget-keys(); }
+                suspend-clicked => { root.suspend-clicked(); }
+                resume-clicked => { root.resume-clicked(); }
+                copy-report => { root.copy-report() }
+                toggle-theme => { root.toggle-theme(); }
+                about => { root.about-open = true; }
+            }
+
+            HeadStrip { h: root.head; }
+
+            HorizontalLayout {
+                vertical-stretch: 1;
+                list := VolumeList {
+                    horizontal-stretch: 4;
+                    min-width: 380px;
+                    rows: root.rows;
+                    empty-text: root.rows-empty;
+                    scroll-to: root.scroll-to;
+                    scroll-seq: root.scroll-seq;
+                    inert: root.dialog-open;
+                    row-clicked(i) => { root.row-clicked(i); }
+                    key(t, c, s) => { root.key(t, c, s) }
+                }
+                Rectangle {
+                    width: 1px;
+                    background: Theme.line;
+                }
+                DetailPanel {
+                    horizontal-stretch: 5;
+                    min-width: 420px;
+                    d: root.detail;
+                    pairs: root.detail-pairs;
+                    protectors: root.protectors;
+                    protectors-note: root.protectors-note;
+                    more: root.detail-more;
+                    inert: root.dialog-open;
+                    action => { root.detail-action(); }
+                    toggle-key(i) => { root.show-key(i); }
+                    delete-card => { root.delete-card(); }
+                }
+            }
+
+            // ---- the status line ----
+            Rectangle {
+                height: 26px;
+                background: Theme.bg;
+                Rectangle { y: 0; height: 1px; background: Theme.line; }
+                HorizontalLayout {
+                    padding-left: 14px;
+                    padding-right: 14px;
+                    spacing: 12px;
+                    Text {
+                        text: root.status-left;
+                        font-family: Type.mono;
+                        color: Theme.ink-3;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                    }
+                    Text {
+                        text: root.status-right;
+                        font-family: Type.mono;
+                        color: Theme.warn-text;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+
+    // Toasts, bottom right, newest at the bottom, above the status line. In sight behind a
+    // dialog (under its scrim), out of the Tab order there.
+    VerticalLayout {
+        x: root.width - self.width - 14px;
+        y: root.height - self.height - 40px;
+        width: 380px;
+        height: self.preferred-height;
+        spacing: 8px;
+        for t in root.toasts: Toast {
+            text: t.text;
+            kind: t.kind;
+            action: t.action;
+            inert: root.dialog-open;
+            action-clicked => { root.toast-action(t.id); }
+            dismissed => { root.toast-dismissed(t.id); }
+            copy => { root.copy-text(t.text) }
+        }
+    }
+
+    if root.suspend-open: SuspendDialog {
+        width: root.width;
+        height: root.height;
+        text: root.suspend-text;
+        can: root.suspend-can;
+        confirmed => { root.suspend-confirm(); }
+        cancelled => { root.suspend-open = false; }
+    }
+
+    if root.save-open: SaveDialog {
+        width: root.width;
+        height: root.height;
+        options: root.save-options;
+        pick: root.save-pick;
+        path: root.save-path;
+        warnings: root.save-warnings;
+        ready: root.save-ready;
+        busy: root.save-busy;
+        pick-changed(i) => { root.save-pick-changed(i); }
+        choose => { root.save-choose(); }
+        confirmed => { root.save-confirm(); }
+        cancelled => { root.save-cancel(); }
+    }
+
+    if root.about-open: AboutDialog {
+        width: root.width;
+        height: root.height;
+        line: root.about-line;
+        rows: root.check-rows;
+        checking: root.checking;
+        checked: root.checked;
+        check => { root.check-install(); }
+        open-site => { root.open-site(); }
+        closed => { root.about-open = false; }
+    }
+
+    TipLayer {
+        width: root.width;
+        height: root.height;
+    }
+}

@@ -1,0 +1,116 @@
+// VibeKey's two dialogs: the warning before Suspend for one restart, and Save card (which key,
+// where, and the warnings about that place). They draw; Rust decides.
+
+import { Theme, Type, Icons, Icon, Button, ButtonKind, Dialog, RadioGroup } from "@vibeware";
+import { AppIcons } from "app-icons.slint";
+
+export component SuspendDialog {
+    // What suspending does and whether this disk can be suspended (Rust decides both).
+    in property <string> text;
+    in property <bool> can: true;
+    callback confirmed();
+    callback cancelled();
+    Dialog {
+        width: root.width;
+        height: root.height;
+        title: "Suspend BitLocker for one restart?";
+        dialog-width: 460px;
+        // Enter does not suspend: a click on the button does.
+        enter-accepts: false;
+        cancelled => { root.cancelled(); }
+        Text {
+            text: root.text;
+            wrap: word-wrap;
+            font-size: Type.small;
+            color: Theme.ink-2;
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            Button { text: "Cancel"; kind: ButtonKind.secondary; clicked => { root.cancelled(); } }
+            if root.can: Button { text: "Suspend"; icon: AppIcons.shield; kind: ButtonKind.primary; clicked => { root.confirmed(); } }
+        }
+    }
+}
+
+export component SaveDialog {
+    in property <[string]> options;
+    in property <int> pick;
+    in property <string> path;
+    in property <[string]> warnings;
+    in property <bool> ready;
+    in property <bool> busy;
+    callback pick-changed(int);
+    callback choose();
+    callback confirmed();
+    callback cancelled();
+    Dialog {
+        width: root.width;
+        height: root.height;
+        title: "Save recovery card";
+        dialog-width: 500px;
+        cancelled => { root.cancelled(); }
+        accepted => {
+            if (root.ready) {
+                root.confirmed();
+            }
+        }
+        VerticalLayout {
+            spacing: 8px;
+            alignment: start;
+            Text { text: "Card for"; font-size: Type.small; color: Theme.ink-3; }
+            RadioGroup {
+                label: "Card for";
+                options: root.options;
+                selected: root.pick;
+                controlled: true;
+                changed(i) => { root.pick-changed(i); }
+            }
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            Text {
+                text: root.path != "" ? root.path : "No file chosen yet.";
+                font-family: root.path != "" ? Type.mono : Type.ui;
+                font-size: Type.small;
+                color: root.path != "" ? Theme.ink : Theme.ink-3;
+                wrap: word-wrap;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                min-width: 0px;
+            }
+            VerticalLayout {
+                alignment: center;
+                Button { text: "Choose file…"; icon: Icons.folder; kind: ButtonKind.secondary; enabled: !root.busy; clicked => { root.choose(); } }
+            }
+        }
+        for w in root.warnings: HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout {
+                alignment: start;
+                padding-top: 1px;
+                Icon { path: Icons.alert; tint: Theme.warn; }
+            }
+            Text {
+                text: w;
+                font-size: Type.small;
+                color: Theme.warn-text;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+                min-height: self.preferred-height;
+            }
+        }
+        Text {
+            text: "The card holds the key in plain digits. It opens in the browser for printing; keep the printout away from the PC, then delete the file.";
+            wrap: word-wrap;
+            font-size: Type.small;
+            color: Theme.ink-3;
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            Button { text: "Cancel"; kind: ButtonKind.secondary; clicked => { root.cancelled(); } }
+            Button { text: root.busy ? "Saving…" : "Save"; kind: ButtonKind.primary; enabled: root.ready; clicked => { root.confirmed(); } }
+        }
+    }
+}
