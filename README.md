@@ -25,7 +25,8 @@ the key if the PC asked for it?
   afterwards.
 - **Suspend for one restart** before a BIOS update, and resume.
 
-The recovery password is kept in locked memory that is wiped when it is no longer shown. It is
+The recovery passwords are held in locked memory for 10 minutes after Read keys, then wiped.
+Forget keys wipes them at once, and so do closing the window and the PC going to sleep. They are
 never written anywhere except into the card file you save: not to the clipboard (there is no Copy
 button), not to a log, a report or the settings.
 
