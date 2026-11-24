@@ -1,7 +1,8 @@
-# Build the release exe and its installer: target\release\bundle\VibeKey_<version>_x64-setup.exe.
+# Build the release exes (VibeKey.exe and its command line, VibeKey-cli.exe) and their installer:
+# target\release\bundle\VibeKey_<version>_x64-setup.exe.
 # Never with dev hooks.
 #   build.ps1 [-Sign | -TestSign] [-SignConfig <sign.json>]
-# -Sign signs the exe, the uninstaller and the installer with the Certum certificate (sign.ps1;
+# -Sign signs both exes, the uninstaller and the installer with the Certum certificate (sign.ps1;
 # SimplySign Desktop connected); off by
 # default, and without it nothing is signed or checked for a signature. Every signature counts
 # against Certum's monthly cap: sign releases, not dev builds. Certum's Open Source certificate
@@ -89,7 +90,7 @@ foreach ($d in @($cargoHome, $fso.GetFolder($cargoHome).ShortPath)) { if (-not $
 
 Push-Location $root
 try {
-    cargo build --release --locked --config $remapConfig --bin vibekey
+    cargo build --release --locked --config $remapConfig --bin vibekey --bin vibekey-cli
     if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 } finally { Pop-Location }
 
@@ -97,16 +98,44 @@ $bundle = "$root\target\release\bundle"
 New-Item -ItemType Directory -Force $bundle | Out-Null
 $exe = "$bundle\VibeKey.exe"
 Copy-Item "$root\target\release\vibekey.exe" $exe -Force
+$cli = "$bundle\VibeKey-cli.exe"
+Copy-Item "$root\target\release\vibekey-cli.exe" $cli -Force
+# The command line that ships has no route to a recovery password (family rule F9, src/companion.rs;
+# tests/pe.rs pins these lines and runs them on the test build's exes): it holds none of the route
+# names, as UTF-8 or UTF-16, it does hold the metadata call it uses (so the search is not blind),
+# and it was built without the dev hooks. Scanned before anything signs it, and again before
+# makensis packs it.
+# route scan begins
+function AssertNoRoute([string]$file) {
+    $latin1 = [Text.Encoding]::GetEncoding(28591)
+    $bytes = $latin1.GetString([IO.File]::ReadAllBytes($file))
+    $holds = { param([string]$t) foreach ($e in @([Text.Encoding]::UTF8, [Text.Encoding]::Unicode)) { if ($bytes.Contains($latin1.GetString($e.GetBytes($t)))) { return $true } }; return $false }
+    foreach ($n in @("GetKeyProtectorNumericalPassword", "NumericalPassword", "DisableKeyProtectors", "EnableKeyProtectors", "--helper", "runas")) {
+        if (& $holds $n) { throw "the command line holds $n, a route to a recovery password, to protection or to the helper: not bundled" }
+    }
+    if (-not (& $holds "GetKeyProtectorType")) { throw "the command line lacks GetKeyProtectorType, so the route search would be blind: not bundled" }
+    if (& $holds "VIBEKEY_DEV_HOME") { throw "the command line was built with the dev hooks: not bundled" }
+}
+# route scan ends
+AssertNoRoute $cli
 # Signed before the check, so the check reads the exe that ships; sign.ps1 runs in its own Windows
-# PowerShell, as under makensis.
+# PowerShell, as under makensis. The command line exactly like the window's exe.
 if ($Sign) {
     & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PSScriptRoot\sign.ps1" -Config $SignConfig -File $exe
     if ($LASTEXITCODE -ne 0) { throw "signing the exe failed" }
+    & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PSScriptRoot\sign.ps1" -Config $SignConfig -File $cli
+    if ($LASTEXITCODE -ne 0) { throw "signing the command line failed" }
 }
 & "$PSScriptRoot\check.ps1" -Exe $exe
 if ($LASTEXITCODE -ne 0) { throw "the release exe lacks the DLL hardening: not bundled" }
 & "$PSScriptRoot\check.ps1" -Paths $exe
 if ($LASTEXITCODE -ne 0) { throw "the release exe holds a user name or build path: not bundled" }
+& "$PSScriptRoot\check.ps1" -Exe $cli
+if ($LASTEXITCODE -ne 0) { throw "the command line lacks the DLL hardening: not bundled" }
+& "$PSScriptRoot\check.ps1" -Paths $cli
+if ($LASTEXITCODE -ne 0) { throw "the command line holds a user name or build path: not bundled" }
+# Again on the file that ships, as signed.
+AssertNoRoute $cli
 # VibeKey's licence and the third-party notices go next to the exe: notices.ps1 lists the crates
 # this build linked (Cargo.lock as committed) with their licence texts.
 $notices = "$bundle\THIRD-PARTY-NOTICES.txt"
@@ -126,15 +155,15 @@ try {
     Push-Location $PSScriptRoot
     try {
         AssertNsis
-        & $makensis /NOCONFIG /V2 "/DVERSION=$version" "/DVERSION4=$version4" "/DEXE=$exe" "/DLICENSE=$root\LICENSE" "/DNOTICES=$notices" "/DOUTFILE=$out" @signDefines app.nsi
+        & $makensis /NOCONFIG /V2 "/DVERSION=$version" "/DVERSION4=$version4" "/DEXE=$exe" "/DCLI=$cli" "/DLICENSE=$root\LICENSE" "/DNOTICES=$notices" "/DOUTFILE=$out" @signDefines app.nsi
         if ($LASTEXITCODE -ne 0) { throw "makensis failed" }
     } finally { Pop-Location }
 
-    # All three signed, by one certificate; valid (a trusted chain), or with -TestSign also the
+    # All four signed, by one certificate; valid (a trusted chain), or with -TestSign also the
     # test certificate's untrusted root (UnknownError).
     if ($Sign) {
         $signer = $null
-        foreach ($f in @($exe, $uninst, $out)) {
+        foreach ($f in @($exe, $cli, $uninst, $out)) {
             if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { throw "-Sign: $f is missing" }
             $s = Get-AuthenticodeSignature -LiteralPath $f
             if (-not $s.SignerCertificate) { throw "-Sign: $f is not signed ($($s.Status))" }

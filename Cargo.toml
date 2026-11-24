@@ -17,6 +17,13 @@ doctest = false
 name = "vibekey"
 path = "src/main.rs"
 
+# VibeKey-cli.exe, the command line for scripts and AI agents: a console program beside the
+# window's exe, read-only and with no route to a recovery password (src/companion.rs). tests/pe.rs
+# checks it is the one other bin.
+[[bin]]
+name = "vibekey-cli"
+path = "src/bin/vibekey-cli.rs"
+
 [features]
 # Startup hooks for measurements and live checks (VIBEKEY_DEV_*). Never in a shipped build.
 dev-hooks = []
@@ -73,6 +80,10 @@ windows-sys = { version = "0.61", features = [
     "Win32_UI_WindowsAndMessaging",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
+    # The command line's writer makes and moves its file inside a folder it holds open, by the
+    # folder's handle (NtCreateFile with a root directory: src/cli_guard.rs).
+    "Wdk_Foundation",
+    "Wdk_Storage_FileSystem",
 ] }
 
 [build-dependencies]

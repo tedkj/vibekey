@@ -128,6 +128,50 @@ impl Shell {
     }
 }
 
+// ---------- the shell's state and BitLocker's records together ----------
+//
+// The window's rows (`controller::App::entries`) and the command line's (`companion::rows`) both
+// go through these three, so the two cannot say different things of one volume.
+
+/// What BitLocker's numbers say of a volume, in the shell's terms (for a volume the shell cannot
+/// read).
+pub fn wmi_state(i: &crate::fve::VolumeInfo) -> Shell {
+    match (i.conversion, i.lock, i.protection) {
+        (_, Some(1), _) | (_, _, Some(2)) => Shell::Locked,
+        (Some(0), _, _) => Shell::Off,
+        (Some(2 | 4), _, _) => Shell::Encrypting,
+        (Some(3 | 5), _, _) => Shell::Decrypting,
+        (Some(1), _, Some(1)) => Shell::On,
+        (Some(1), _, Some(0)) if i.waiting() => Shell::Waiting,
+        (Some(1), _, Some(0)) => Shell::Suspended,
+        _ => Shell::Unreadable("not read".into()),
+    }
+}
+
+/// The shell said nothing that can be shown (no value, no property, a failed read).
+pub fn shell_silent(s: &Shell) -> bool {
+    matches!(s, Shell::Empty | Shell::Missing | Shell::None | Shell::Unreadable(_))
+}
+
+/// A volume's state from the shell's and, once read, BitLocker's own: where the shell says
+/// nothing (Windows Sandbox answers no value for any volume, encrypted or not), BitLocker's
+/// stands in; its "waiting" (a protector list read and empty) wins over the shell's "suspended"
+/// (value 5), should the shell ever say 5 for it (R-KEY-4: unseen).
+pub fn merged(shell: &Shell, info: Option<&crate::fve::VolumeInfo>) -> Shell {
+    match info {
+        Some(i) if shell_silent(shell) => wmi_state(i),
+        Some(i) if *shell == Shell::Suspended && i.waiting() => Shell::Waiting,
+        _ => shell.clone(),
+    }
+}
+
+/// No volume shows a BitLocker state (the property is unknown, or no volume with a disk in it
+/// has a value), and BitLocker's records have not shown otherwise.
+pub fn no_bitlocker(volumes: &[crate::volumes::Volume], infos: &[crate::fve::VolumeInfo]) -> bool {
+    let with_media: Vec<&crate::volumes::Volume> = volumes.iter().filter(|v| v.media && !v.mounts.is_empty()).collect();
+    infos.is_empty() && !with_media.is_empty() && with_media.iter().all(|v| matches!(v.shell, Shell::Missing | Shell::Empty))
+}
+
 // ---------- what the helper reads (Win32_EncryptableVolume) ----------
 
 /// `GetKeyProtectorType`: the protector in plain words.

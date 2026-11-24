@@ -45,6 +45,103 @@ Nothing, unless you press About's "Check this install": then it fetches the publ
 list from getvibeware.com to compare your copy with it. VibeKey doesn't update itself; new
 versions come from Releases or getvibeware.com.
 
+## From a script or an AI agent
+
+`VibeKey-cli.exe`, installed beside `VibeKey.exe` (by default in
+`%LOCALAPPDATA%\Programs\VibeKey`), is VibeKey for scripts and AI agents: a console program that
+answers with one JSON document on stdout (exit code 0 done, 1 not done, 2 wrong command line), so
+`$x = & VibeKey-cli.exe status` in PowerShell waits for it and captures the answer.
+`VibeKey-cli.exe help` describes every command, option, field and error code, so an agent that
+has never seen VibeKey can use it from that alone. Every answer says whether the command line ran
+`elevated` (it never elevates itself). `--out <file.json>` also writes the document to a file, on
+every outcome but a wrong command line; it is refused before any work when its name does not end
+in `.json`, when its folder does not exist, when it would land in VibeKey's own folders (or,
+elevated, in Windows, Program Files or a Startup folder), or when a file is already there (unless
+`--overwrite`). A refusal carries a word in `error.state` (`exists`, `own_folder`, ...), never
+advice.
+
+| Command | What it does |
+|---|---|
+| `help` | Every command, option, default, example and result field |
+| `version` | The app, its version, the contract version (2) and `elevated` |
+| `status [<volume>...] [--private] [--limit N]` | Each volume (or the ones named: `C:`, or a volume id): encrypted or not, its key's backup (where, when, a later failure), the accounts the key could be in, and from an elevated shell how it is protected (the protector types, whether a recovery password exists, whether the key backed up is an older one) |
+
+It never reads, shows or saves a recovery password, not even a part, a hash or the length of one,
+and holds no code that could: the 48 digits, the printable card, Suspend and Resume stay in the
+window. Other tools print the recovery password beside the protectors; `status` gives an agent
+what it needs to advise instead (`recovery_password: true` on the Windows volume before a BIOS
+update, and where the key was backed up). Not elevated, Windows lets no one read BitLocker's own
+records, so each volume says `protection_state: needs_admin` and the command still succeeds; run
+from an elevated shell, the same command reads them. Volume arguments only pick from the volumes
+Windows lists in that same run; nothing typed is handed to Windows.
+
+Personal data beside the point is left out unless you add `--private`, and `withheld` names what
+was left out: the volume ids, the profile folder's name in a folder a volume is mounted in, the
+protectors' key ids, the PC's serial number, the linked Microsoft accounts' mail domains,
+addresses and account names, the work account's user, and the organisation of a work account
+that is only registered (keys are never backed up there). Refs (`v1`, `k1`) stand in for the ids
+within one answer. The PC's name, maker and model, a joined work account's organisation and the
+domain are always given: the recovery key page lists keys by the device's name, and an
+organisation's IT looks a key up.
+
+A real run (not elevated), trimmed where it says `...`:
+
+```text
+> VibeKey-cli.exe status C:
+{
+  "app": "vibekey",
+  "version": "0.1.0-preview",
+  "contract": 2,
+  "elevated": false,
+  "command": "status",
+  "ok": true,
+  "result": {
+    "summary": "1 volume, not encrypted. C: (the Windows volume) is not encrypted.",
+    "pc": { ... },
+    "bitlocker_available": true,
+    "volumes": [
+      {
+        "ref": "v1",
+        "mounts": [
+          "C:\\"
+        ],
+        "letter": "C:",
+        "label": "",
+        "file_system": "NTFS",
+        "size_bytes": 999089500160,
+        "removable": false,
+        "system": true,
+        "media": true,
+        "state": "not_encrypted",
+        "encrypted": false,
+        "protection_state": "needs_admin",
+        "protection": null,
+        "backup": null
+      }
+    ],
+    "volumes_total": 1,
+    "more": false,
+    "hidden_volumes": 2,
+    "accounts": { ... },
+    "recovery_page": null,
+    "withheld": [
+      "volumes.id",
+      "protectors.key_id",
+      "backup.key_id",
+      "pc.serial",
+      "accounts.microsoft.domains",
+      "accounts.microsoft.linked",
+      "accounts.work.user",
+      "accounts.work.tenant"
+    ]
+  }
+}
+```
+
+It never opens a window, a dialog or a UAC prompt, never changes the window's settings, keeps
+nothing, reads none of VibeKey's files and sends nothing over the network: everything it reads is
+Windows' own local records. `VibeKey.exe` itself still takes no options of the command line's.
+
 ## Download
 
 Get the installer from [Releases](https://github.com/tedkj/vibekey/releases) or from
@@ -66,11 +163,12 @@ You need a current stable Rust toolchain on Windows (the MSVC target).
 cargo build --release --locked
 ```
 
-The app is then at `target\release\vibekey.exe`.
+The app is then at `target\release\vibekey.exe`, its command line at
+`target\release\vibekey-cli.exe`.
 
 ### Building the installer
 
-`installer\build.ps1` builds the app and its installer,
+`installer\build.ps1` builds the app, its command line and their installer,
 `target\release\bundle\VibeKey_<version>_x64-setup.exe`. It needs the official NSIS 3.13:
 download `nsis-3.13.zip` from SourceForge (SHA-256
 `ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8`) and unpack it to

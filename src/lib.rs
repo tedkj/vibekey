@@ -11,7 +11,10 @@ pub mod card_text;
 pub mod cardfile;
 pub mod check;
 pub mod cli;
+pub mod cli_core;
+pub mod cli_guard;
 pub mod com;
+pub mod companion;
 pub mod controller;
 #[cfg(feature = "dev-hooks")]
 pub mod dev;

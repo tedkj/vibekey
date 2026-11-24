@@ -479,24 +479,9 @@ fn mmss(s: u32) -> String {
     format!("{}:{:02}", s / 60, s % 60)
 }
 
-/// What WMI's numbers say of a volume, in the shell's terms (for a volume the shell cannot read).
-fn wmi_state(i: &VolumeInfo) -> Shell {
-    match (i.conversion, i.lock, i.protection) {
-        (_, Some(1), _) | (_, _, Some(2)) => Shell::Locked,
-        (Some(0), _, _) => Shell::Off,
-        (Some(2 | 4), _, _) => Shell::Encrypting,
-        (Some(3 | 5), _, _) => Shell::Decrypting,
-        (Some(1), _, Some(1)) => Shell::On,
-        (Some(1), _, Some(0)) if i.waiting() => Shell::Waiting,
-        (Some(1), _, Some(0)) => Shell::Suspended,
-        _ => Shell::Unreadable("not read".into()),
-    }
-}
-
-/// The shell said nothing that can be shown (no value, no property, a failed read).
-fn shell_silent(s: &Shell) -> bool {
-    matches!(s, Shell::Empty | Shell::Missing | Shell::None | Shell::Unreadable(_))
-}
+// The merge rules (`wmi_state`, `merged`, `no_bitlocker`) are bitlocker.rs's, shared with the
+// command line (src/companion.rs), so the two can never say different things of one volume.
+use crate::bitlocker::wmi_state;
 
 /// One row as the window shows it.
 struct Entry {
@@ -1354,11 +1339,7 @@ impl App {
                 // encrypted or not), what key-read found stands in.
                 // WMI's "waiting" (a protector list read and empty) wins over the shell's
                 // "suspended" (value 5), should the shell ever say 5 for it (R-KEY-4: unseen).
-                let shell = match st.infos.iter().find(|i| i.device == v.id) {
-                    Some(i) if shell_silent(&v.shell) => wmi_state(i),
-                    Some(i) if v.shell == Shell::Suspended && i.waiting() => Shell::Waiting,
-                    _ => v.shell.clone(),
-                };
+                let shell = bl::merged(&v.shell, st.infos.iter().find(|i| i.device == v.id));
                 Entry { id: v.id.clone(), name: v.name(), letter: v.letter(), size: v.size, fs: v.fs.clone(), removable: v.removable(), media: v.media, system: v.system, shell }
             })
             .collect();
@@ -1482,8 +1463,7 @@ impl App {
     /// No volume shows a BitLocker state (the property is unknown, or no volume with a disk in
     /// it has a value), and key-read has not shown otherwise.
     fn no_bitlocker(st: &State) -> bool {
-        let with_media: Vec<&Volume> = st.volumes.iter().filter(|v| v.media && !v.mounts.is_empty()).collect();
-        st.infos.is_empty() && !with_media.is_empty() && with_media.iter().all(|v| matches!(v.shell, Shell::Missing | Shell::Empty))
+        bl::no_bitlocker(&st.volumes, &st.infos)
     }
 
     fn row_line(st: &State, e: &Entry) -> String {

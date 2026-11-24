@@ -8,6 +8,10 @@
 //! read straight into a `Secret`, and the BSTR's units are zeroed before `VariantClear` frees
 //! them. The out-parameters object keeps a copy of its own inside WMI, which VibeKey cannot reach;
 //! it is released at once and the helper exits right after sending (DECISIONS.md).
+//!
+//! Only `Bitlocker` and its `Fve` calls leave this file: `Wmi`, `Var` and `Arg` are private, so
+//! no other code (the command line's above all) can call a WMI method by a name of its own making
+//! (review KEY-N-1; tests/pe.rs `wmi_calls_by_name_stay_inside_wmi_rs`).
 
 use crate::com::{Bstr, Com, Obj, bstr_units};
 use crate::secret::Secret;
@@ -57,7 +61,7 @@ fn check(hr: HRESULT) -> Result<(), u32> {
 }
 
 /// A VARIANT we clear.
-pub struct Var(pub VARIANT);
+struct Var(VARIANT);
 
 impl Var {
     fn empty() -> Var {
@@ -65,13 +69,13 @@ impl Var {
         Var(unsafe { std::mem::zeroed() })
     }
 
-    pub fn vt(&self) -> u16 {
+    fn vt(&self) -> u16 {
         // SAFETY: the tag is always readable.
         unsafe { self.0.Anonymous.Anonymous.vt }
     }
 
     /// An integer of any of WMI's integer shapes (uint32 comes as VT_I4).
-    pub fn int(&self) -> Option<i64> {
+    fn int(&self) -> Option<i64> {
         // SAFETY: the tag says which member holds the value.
         unsafe {
             let v = &self.0.Anonymous.Anonymous.Anonymous;
@@ -87,17 +91,17 @@ impl Var {
         }
     }
 
-    pub fn u32(&self) -> Option<u32> {
+    fn u32(&self) -> Option<u32> {
         self.int().map(|i| i as u32)
     }
 
-    pub fn bstr(&self) -> Option<Vec<u16>> {
+    fn bstr(&self) -> Option<Vec<u16>> {
         // SAFETY: a VT_BSTR's member is a BSTR (or null).
         (self.vt() == VT_BSTR).then(|| unsafe { bstr_units(self.0.Anonymous.Anonymous.Anonymous.bstrVal) }.to_vec())
     }
 
     /// A string array (VT_ARRAY | VT_BSTR), at most `max` entries.
-    pub fn bstr_array(&self, max: usize) -> Option<Vec<Vec<u16>>> {
+    fn bstr_array(&self, max: usize) -> Option<Vec<Vec<u16>>> {
         if self.vt() != (VT_ARRAY | VT_BSTR) {
             return None;
         }
@@ -128,7 +132,7 @@ impl Var {
 
     /// The recovery password out of a VT_BSTR, straight into locked memory; the BSTR's units are
     /// zeroed right after (the variant still frees them).
-    pub fn take_secret(&mut self) -> Option<Secret> {
+    fn take_secret(&mut self) -> Option<Secret> {
         if self.vt() != VT_BSTR {
             return None;
         }
@@ -164,7 +168,7 @@ impl Var {
         x
     }
 
-    pub fn is_null(&self) -> bool {
+    fn is_null(&self) -> bool {
         matches!(self.vt(), VT_EMPTY | VT_NULL)
     }
 }
@@ -177,20 +181,20 @@ impl Drop for Var {
 }
 
 /// An argument to a method.
-pub enum Arg<'a> {
+enum Arg<'a> {
     U32(u32),
     Str(&'a str),
 }
 
 /// A connection to one namespace.
-pub struct Wmi {
+struct Wmi {
     svc: Obj,
     _com: Com,
 }
 
 impl Wmi {
     /// Connect to `namespace` on this computer, with packet privacy.
-    pub fn connect(namespace: &str) -> Result<Wmi, u32> {
+    fn connect(namespace: &str) -> Result<Wmi, u32> {
         let com = Com::mta();
         // SAFETY: process-wide defaults; a second call (RPC_E_TOO_LATE) changes nothing.
         unsafe {
@@ -214,7 +218,7 @@ impl Wmi {
     }
 
     /// Every object a WQL query returns (at most `max`).
-    pub fn query(&self, wql: &str, max: usize) -> Result<Vec<Obj>, u32> {
+    fn query(&self, wql: &str, max: usize) -> Result<Vec<Obj>, u32> {
         let (lang, q) = (Bstr::new("WQL"), Bstr::new(wql));
         let mut e: *mut c_void = std::ptr::null_mut();
         // SAFETY: IWbemServices::ExecQuery(lang, query, flags, context, enum**).
@@ -243,7 +247,7 @@ impl Wmi {
     }
 
     /// A property of an object (or an out-parameter of a method's result).
-    pub fn get(obj: &Obj, name: &str) -> Result<Var, u32> {
+    fn get(obj: &Obj, name: &str) -> Result<Var, u32> {
         let n = crate::host::wide(name);
         let mut v = Var::empty();
         // SAFETY: IWbemClassObject::Get(name, flags, VARIANT*, type*, flavor*).
@@ -256,7 +260,7 @@ impl Wmi {
 
     /// Run `method` of `class` on the object at `path` (an instance's `__PATH`, or the class
     /// name for a static method) with `args`: the out-parameters object.
-    pub fn call(&self, path: &str, class: &str, method: &str, args: &[(&str, Arg)]) -> Result<Obj, u32> {
+    fn call(&self, path: &str, class: &str, method: &str, args: &[(&str, Arg)]) -> Result<Obj, u32> {
         let cls = Bstr::new(class);
         let mut c: *mut c_void = std::ptr::null_mut();
         // SAFETY: IWbemServices::GetObject(path, flags, context, object**, callresult**).
