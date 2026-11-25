@@ -97,13 +97,14 @@ const STATUS: Cmd = Cmd {
         core::private("Also give the personal data the answer leaves out by default (withheld names them): the volume ids, the profile folder's name in a folder a volume is mounted in, the protectors' key ids, the backed-up key's id, the PC's serial number, the linked Microsoft accounts' mail domains, addresses and local account names, the work account's user, and the organisation of a work account that is only registered. Never a recovery password: nothing gives that."),
     ],
     examples: &["status", "status C:", "status C: D: --private", "status --limit 4 --out key-status.json"],
-    result: "summary (the Windows volume's state, or the first listed volume's, and its backup in plain words; no label, account or organisation name), pc { name, maker, model, serial (with --private) }, bitlocker_available (false: Windows shows no BitLocker state for any disk, or BitLocker's records are not on this Windows), volumes [ { ref (v1, v2...: this answer's name for the volume), id (with --private: \\\\?\\Volume{...}\\), mounts (C:\\, or a folder it is mounted in; without --private the profile folder's name in one is masked: X:\\Users\\•••\\...), letter (C:, or null), label (\"\" for none), file_system (null with no disk in it), size_bytes, removable, system (the volume Windows runs from), media (a disk is in the drive), state (of state_values: the shell's word for it, or BitLocker's own when the shell says nothing), encrypted, protection_state (of protection_state_values: read; needs_admin: this token may not read BitLocker's records, unknown, not missing; not_listed: BitLocker's records do not list the volume; no_bitlocker; unreadable with protection_code; no_answer), protection (null unless read: { status (of status_values), conversion (of conversion_values), percent, used_space_only, lock (of lock_values), method (of method_values), method_code, hardware (the drive's own name for hardware encryption, or null), suspend_count (restarts left while suspended; 0 until resumed by hand; null when not suspended or not read), protectors [ { key_ref (k1, k2...), key_id (with --private), type (of type_values), type_code } ], recovery_password (true when one of the protectors is a recovery password; null when the protectors could not be read), failures [ { what (of what_values), code, code_hex } ] (each read BitLocker refused) }), backup (null for a volume not encrypted: { evidence (of evidence_values: read; needs_admin: the events need administrator rights to read, unknown, never \"no backup\"; unreadable), destination (of destination_values, the newest successful backup; null: none Windows can show), at, key_ref and key_id (with --private) of the key backed up, older_key (true: the key backed up is no longer among the volume's recovery passwords; null unless the protectors were read), failed_after { destination, at, code } (a failed backup newer than the last success, or null) }) } ], volumes_total, more (the volume list was cut at --limit), hidden_volumes (volumes with no drive letter or folder, such as recovery partitions, not listed, as in the window), accounts { microsoft { read, count (local accounts linked to a Microsoft account), domains [ mail domains such as outlook.com ] and domains_total, linked [ { email, account } ] and linked_total (these four with --private), more (one of those lists was cut at --limit), detail (why it could not be read) }, work { join (of join_values), tenant (the organisation's name; for a work account that is only registered, with --private), user (with --private), code (when unknown) }, domain { join, name, detail } }, recovery_page (the page that lists a Microsoft account's keys, when a listed volume is encrypted and an account here is linked to one; else null), withheld [ the fields left out without --private ]. Times are local RFC 3339 with the offset; code is an HRESULT as a number, code_hex the same in hex.",
+    result: "summary (the Windows volume's state, or the first listed volume's, and its backup in plain words; no label, account or organisation name), pc { name, maker, model, serial (with --private) }, bitlocker_available (false: Windows shows no BitLocker state for any disk, or BitLocker's records are not on this Windows), volumes [ { ref (v1, v2...: this answer's name for the volume), id (with --private: \\\\?\\Volume{...}\\), mounts (C:\\, or a folder it is mounted in; without --private the profile folder's name in one is masked: X:\\Users\\•••\\...), letter (C:, or null), label (\"\" for none), file_system (null with no disk in it), size_bytes, removable, system (the volume Windows runs from), media (a disk is in the drive), state (of state_values: the shell's word for it, or BitLocker's own when the shell says nothing), state_reason (only when the shell was not asked: of state_reason_values; profile_off_pc: this user's local app data folder is not a folder on this PC), encrypted, protection_state (of protection_state_values: read; needs_admin: this token may not read BitLocker's records, unknown, not missing; not_listed: BitLocker's records do not list the volume; no_bitlocker; unreadable with protection_code; no_answer), protection (null unless read: { status (of status_values), conversion (of conversion_values), percent, used_space_only, lock (of lock_values), method (of method_values), method_code, hardware (the drive's own name for hardware encryption, or null), suspend_count (restarts left while suspended; 0 until resumed by hand; null when not suspended or not read), protectors [ { key_ref (k1, k2...), key_id (with --private), type (of type_values), type_code } ], recovery_password (true when one of the protectors is a recovery password; null when the protectors could not be read), failures [ { what (of what_values), code, code_hex } ] (each read BitLocker refused) }), backup (null for a volume not encrypted: { evidence (of evidence_values: read; needs_admin: the events need administrator rights to read, unknown, never \"no backup\"; unreadable), destination (of destination_values, the newest successful backup; null: none Windows can show), at, key_ref and key_id (with --private) of the key backed up, older_key (true: the key backed up is no longer among the volume's recovery passwords; null unless the protectors were read), failed_after { destination, at, code } (a failed backup newer than the last success, or null) }) } ], volumes_total, more (the volume list was cut at --limit), hidden_volumes (volumes with no drive letter or folder, such as recovery partitions, not listed, as in the window), accounts { microsoft { read, count (local accounts linked to a Microsoft account), domains [ mail domains such as outlook.com ] and domains_total, linked [ { email, account } ] and linked_total (these four with --private), more (one of those lists was cut at --limit), detail (why it could not be read) }, work { join (of join_values), tenant (the organisation's name; for a work account that is only registered, with --private), user (with --private), code (when unknown) }, domain { join, name, detail } }, recovery_page (the page that lists a Microsoft account's keys, when a listed volume is encrypted and an account here is linked to one; else null), withheld [ the fields left out without --private ]. Times are local RFC 3339 with the offset; code is an HRESULT as a number, code_hex the same in hex.",
     notes: &[
         "Not elevated, protection_state is needs_admin for every volume and the command still succeeds (exit 0): Windows lets only an elevated token read BitLocker's records. From an elevated shell the same command reads them (it never elevates itself). The backup events may also need administrator rights on some PCs (backup.evidence needs_admin).",
         "Before suspending BitLocker for a firmware update, the answer to look at is the Windows volume's protection.recovery_password (true: a recovery password exists) and backup (where it was backed up, and older_key). The command never shows the password.",
     ],
     values: &[
         ("state", STATE_VALUES),
+        ("state_reason", &[PROFILE_OFF_PC]),
         ("protection_state", PROTECTION_STATE_VALUES),
         ("status", STATUS_VALUES),
         ("conversion", CONVERSION_VALUES),
@@ -133,7 +134,7 @@ pub static APP: core::App = core::App {
     notes: &[
         "VibeKey's command line only reads. It never reads, shows, prints or saves a recovery password (the 48 digits), nor any part, hash or length of one, and holds no code that could: no option changes that, --private neither. Read keys, Show key, the printable card, Suspend and Resume are in VibeKey's window only.",
         "Other tools print the recovery password in clear text beside the protectors. status gives what an agent needs instead: each protector's type, recovery_password true or false, and whether the key Windows last backed up is an older one.",
-        "It never opens a window, a dialog or a UAC prompt, never asks for administrator rights, never changes the window's settings and sends nothing over the network. It reads Windows' list of volumes, the shell's BitLocker state of each, the BitLocker Management event log, this PC's accounts and its work account and domain joins (Windows' local records), the PC's name and the firmware's maker, model and serial, and BitLocker's own records (WMI), which answer only an elevated token. It keeps nothing and reads none of VibeKey's files.",
+        "It never opens a window, a dialog or a UAC prompt, never asks for administrator rights, never changes the window's settings and sends nothing over the network. It reads Windows' list of volumes, the shell's BitLocker state of each, the BitLocker Management event log, this PC's accounts and its work account and domain joins (Windows' local records), the PC's name and the firmware's maker, model and serial, and BitLocker's own records (WMI), which answer only an elevated token. It keeps nothing and reads none of VibeKey's files. Every folder of this user's settings is named without Windows checking that it is there, so a profile kept on a server is never opened: an --out inside VibeKey's own folders there is refused (own_folder), and with the local app data folder not on this PC the shell is not asked for any volume's state (state_reason profile_off_pc).",
         "Without --private these are left out and named in withheld: the volume ids, the profile folder's name in a folder mount (X:\\Users\\•••\\...), the protectors' key ids and the backed-up key's id, the PC's serial number, the linked Microsoft accounts' mail domains, addresses and local account names, the work account's user, and the organisation of a work account that is only registered (keys are never backed up there). Refs stand in (v1, v2 for volumes; k1, k2 for keys), handed out in order within one answer: one ref is one key there. Always given: the PC's name, maker and model (the recovery key page lists keys by the device's name), the organisation of a joined work account and the domain (whose IT can look a key up).",
         "Sizes are bytes, times local RFC 3339 with the offset; unknown is null. Labels and names are as Windows gives them, cleaned of invisible characters at the source.",
     ],
@@ -293,7 +294,8 @@ pub type WriteFn = Box<core::Writer>;
 
 /// What `status` reads from the outside world: the real ones in `main`, fakes in the tests.
 pub struct Services {
-    /// Every volume and the shell's state of each (`volumes::read`, within `VOLUMES_WAIT`; None:
+    /// Every volume and the shell's state of each (`volumes::read_with`, the shell asked only when
+    /// `shell_allowed`, within `VOLUMES_WAIT`; None:
     /// no answer in time).
     pub volumes: Box<dyn Fn() -> Option<Result<Vec<Volume>, String>>>,
     /// BitLocker's records (`read_wmi`).
@@ -323,7 +325,9 @@ pub struct Services {
 impl Services {
     pub fn real() -> Services {
         Services {
-            volumes: Box::new(|| within(VOLUMES_WAIT, crate::volumes::read)),
+            // The shell is asked for each volume's state only when this user's local app data
+            // folder (where it keeps, and makes, its caches) is a folder on this PC.
+            volumes: Box::new(|| within(VOLUMES_WAIT, || crate::volumes::read_with(shell_allowed(&crate::host::local_app_data_unverified)))),
             meta: Box::new(read_wmi),
             events: Box::new(crate::events::read),
             accounts: Box::new(crate::accounts::read),
@@ -348,13 +352,15 @@ impl Places for Services {
     }
 }
 
-/// The app's own folders, which `--out` never writes into: the profile's (`host::paths()`), or a
-/// dev home's in a dev-hooks build with VIBEKEY_DEV_HOME set, as the window's `main` takes it; and
-/// a portable copy's beside the exe (`portable::paths`), decided without `portable::detect`, which
-/// writes a probe file there. The companion reads none of them.
+/// The app's own folders, which `--out` never writes into: the profile's
+/// (`host::paths_unverified`: fetched without Windows checking that they are there, so a profile
+/// redirected to a share is never contacted; `own_off_pc` judges the text), or a dev home's in a
+/// dev-hooks build with VIBEKEY_DEV_HOME set, as the window's `main` takes it; and a portable
+/// copy's beside the exe (`portable::paths`), decided without `portable::detect`, which writes a
+/// probe file there. The companion reads none of them.
 pub fn folders() -> Vec<PathBuf> {
     #[allow(unused_mut)]
-    let mut p = crate::host::paths();
+    let mut p = crate::host::paths_unverified();
     // Live checks only: a dev home stands in for the profile's folders. Never in a shipped build.
     #[cfg(feature = "dev-hooks")]
     if let Some(home) = std::env::var_os("VIBEKEY_DEV_HOME").map(PathBuf::from) {
@@ -366,6 +372,108 @@ pub fn folders() -> Vec<PathBuf> {
         own.extend([q.config, q.local_data]);
     }
     own
+}
+
+// ---------- folders off this PC (a profile kept on a server) ----------
+
+/// The word a volume's `state_reason` gives when the shell was not asked for its state
+/// (`volumes::read_with(false)`): this user's local app data folder is not a folder on this PC.
+pub const PROFILE_OFF_PC: &str = crate::volumes::PROFILE_OFF_PC;
+
+/// The guard's walk of one folder (`walk`: from the drive down, each step looked at as itself, a
+/// junction judged by its target, nothing followed, any error but "not found" a refusal), and
+/// whether it ends on a folder that is there.
+fn walk_folder(c: &Checked) -> Result<bool, guard::WalkRefusal> {
+    guard::walk(c, guard::WalkRules { junctions: true, ..guard::WalkRules::default() }).map(|w| w.is_folder())
+}
+
+/// Whether `p` is on this PC: its text passes the path rule with no server known, and `walk`
+/// judges every step local (or finds one not there: nothing past it can be reached; its text still
+/// protects it). A share, a mapped network drive, a link, a device, an odd name or a step that
+/// cannot be looked at is off this PC, and the folder is then never opened.
+fn on_pc_by(p: &Path, walk: &dyn Fn(&Checked) -> Result<bool, guard::WalkRefusal>) -> bool {
+    let Ok(c) = guard::check_path(p, Path::new(""), &guard::NoPlaces) else { return false };
+    matches!(walk(&c), Ok(_) | Err(guard::WalkRefusal::Missing { .. }))
+}
+
+/// Whether the shell may be asked for the volumes' BitLocker state: the local app data folder
+/// `fetch` names (`host::local_app_data_unverified`: nothing opened to name it) is a folder that is
+/// there on this PC (`on_pc_by`, and it exists: Windows makes the shell's cache folders under it
+/// otherwise).
+pub fn shell_allowed(fetch: &dyn Fn() -> Option<PathBuf>) -> bool {
+    shell_allowed_by(fetch, &walk_folder)
+}
+
+fn shell_allowed_by(fetch: &dyn Fn() -> Option<PathBuf>, walk: &dyn Fn(&Checked) -> Result<bool, guard::WalkRefusal>) -> bool {
+    let Some(p) = fetch() else { return false };
+    let Ok(c) = guard::check_path(&p, Path::new(""), &guard::NoPlaces) else { return false };
+    matches!(walk(&c), Ok(true))
+}
+
+/// The own folders split: on this PC (protected by the guard, which opens them) and not (compared
+/// by text only, `off_pc_refusal`).
+fn own_off_pc(own: &[PathBuf]) -> (Vec<PathBuf>, Vec<PathBuf>) {
+    own.iter().cloned().partition(|p| on_pc_by(p, &walk_folder))
+}
+
+/// A path's text for comparing with a folder off this PC, nothing opened: absolute and verbatim
+/// (`cli_guard::verbatim`, text), the verbatim prefix taken off (`\\?\UNC\srv` is `\\srv`), a drive
+/// letter that `table` maps to a share written as that share (`\Device\LanmanRedirector\;Z:…\srv\
+/// share`, the newer `\Device\Mup\;LanmanRedirector\;Z:…\srv\share`, `\??\UNC\srv\share` for a
+/// `subst` onto one) and a `subst` onto a local path followed (at most four times), then lower
+/// case with no trailing separator.
+fn share_key(p: &Path, table: &dyn Fn(u16) -> Option<Vec<u16>>) -> String {
+    use std::os::windows::ffi::OsStrExt;
+    let w = |s: &str| s.encode_utf16().collect::<Vec<u16>>();
+    let starts = |v: &[u16], pre: &str| v.len() >= pre.len() && String::from_utf16_lossy(&v[..pre.encode_utf16().count()]).eq_ignore_ascii_case(pre);
+    let mut v: Vec<u16> = guard::verbatim(p, Path::new("")).as_os_str().encode_wide().collect();
+    for _ in 0..4 {
+        if starts(&v, r"\\?\UNC\") {
+            v = [w(r"\\"), v[8..].to_vec()].concat();
+        } else if starts(&v, r"\\?\") {
+            v = v[4..].to_vec();
+        }
+        let letter = v.len() >= 2 && v[1] == u16::from(b':') && v[0] < 128 && (v[0] as u8).is_ascii_alphabetic();
+        let Some(target) = letter.then(|| table(v[0])).flatten() else { break };
+        let rest = v[2..].to_vec();
+        if starts(&target, r"\??\UNC\") {
+            v = [w(r"\\"), target[8..].to_vec(), rest].concat();
+            break;
+        }
+        if starts(&target, r"\??\") {
+            v = [target[4..].to_vec(), rest].concat();
+            continue;
+        }
+        // A redirector's name for the drive: the share follows its `\;X:<id>` part.
+        let t = String::from_utf16_lossy(&target);
+        if let Some(at) = t.rfind(r"\;").and_then(|i| t[i + 2..].find('\\').map(|j| i + 2 + j + 1)) {
+            v = [w(r"\\"), w(&t[at..]), rest].concat();
+        }
+        break;
+    }
+    String::from_utf16_lossy(&v).to_lowercase().trim_end_matches('\\').to_string()
+}
+
+/// `path` is one of `folders` or inside one, by text only (`share_key`, whole parts).
+fn inside_by_share(path: &Path, folders: &[PathBuf], table: &dyn Fn(u16) -> Option<Vec<u16>>) -> bool {
+    let k = share_key(path, table);
+    folders.iter().map(|f| share_key(f, table)).any(|f| !f.is_empty() && (k == f || k.strip_prefix(&f).is_some_and(|r| r.starts_with('\\'))))
+}
+
+/// The refusal of an `--out` inside an own folder that is not on this PC (`own_off_pc`), by its
+/// text alone (case-blind, whole parts, a mapped letter through its share from `table`: Windows'
+/// drive table, read locally), in core's shape (`own_folder`), before core runs: so a session
+/// connected to that server can never replace the window's files there. None: core judges the line
+/// as always.
+fn off_pc_refusal(args: &[OsString], s: &Services, off_pc: &[PathBuf], table: &dyn Fn(u16) -> Option<Vec<u16>>) -> Option<(String, i32)> {
+    if off_pc.is_empty() {
+        return None;
+    }
+    let p = core::parse(&APP, args).ok()?;
+    let v = p.text("--out")?;
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let c = guard::check_path(Path::new(v), &cwd, s).ok()?;
+    inside_by_share(c.as_path(), off_pc, table).then(|| (core::render::<()>(&APP, s.elevated, Some(p.name()), None, Some(&core::file_refusal(&APP, "--out", &[".json"], Path::new(v), guard::Refusal::OwnFolder))), 1))
 }
 
 // ---------- the command line, typed ----------
@@ -451,7 +559,13 @@ pub fn panic_doc(command: Option<&str>, at: Option<String>) -> String {
 /// asked, 1 did not, 2 the line was wrong.
 pub fn execute(args: &[OsString], s: &Services) -> (String, i32) {
     let write: &core::Writer = &*s.write;
-    let world = core::World { places: s, probe: &*s.probe, write, protected: Protected::new(s.own.clone(), s.protect_system), elevated: s.elevated, cwd: std::env::current_dir().unwrap_or_default() };
+    // An own folder that is not on this PC (a profile kept on a server) is never opened: left out
+    // of the folders the guard opens to protect, and an `--out` inside it refused by its text.
+    let (here, off_pc) = own_off_pc(&s.own);
+    if let Some(refused) = off_pc_refusal(args, s, &off_pc, &crate::host::dos_target) {
+        return refused;
+    }
+    let world = core::World { places: s, probe: &*s.probe, write, protected: Protected::new(here, s.protect_system), elevated: s.elevated, cwd: std::env::current_dir().unwrap_or_default() };
     let prepare = |p: &core::Parsed| {
         // Live checks only: a panic on purpose, to see the hook answer (pe.rs). Never in a shipped
         // build.
@@ -894,6 +1008,10 @@ fn status(l: &Line, s: &Services) -> Outcome<J> {
         v.set("system", r.system);
         v.set("media", r.media);
         v.set("state", state);
+        // The shell was not asked (this user's local app data folder is not on this PC): said.
+        if matches!(&r.shell, Shell::Unreadable(w) if w == PROFILE_OFF_PC) {
+            v.set("state_reason", PROFILE_OFF_PC);
+        }
         v.set("encrypted", enc);
         v.set("protection_state", pstate);
         if let Some(c) = pcode {

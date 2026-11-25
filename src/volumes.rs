@@ -159,6 +159,19 @@ pub fn system_volume() -> Option<String> {
 
 /// Every volume, ordered (`order`). The shell's state is read for each.
 pub fn read() -> Result<Vec<Volume>, String> {
+    read_with(true)
+}
+
+/// Why the shell was not asked for a volume's state (`read_with(false)`): this user's local app
+/// data folder is not a folder on this PC.
+pub const PROFILE_OFF_PC: &str = "profile_off_pc";
+
+/// `read`, with the shell asked for each volume's state (`ask_shell`) or not: then each says
+/// `Shell::Unreadable(PROFILE_OFF_PC)`. The shell's property store keeps a cache under this
+/// user's local app data folder and makes that folder tree (seen in VibeCheckup, which reads this
+/// same property), so the command line asks it only when that folder is on this PC
+/// (`companion::shell_allowed`). The window always asks.
+pub fn read_with(ask_shell: bool) -> Result<Vec<Volume>, String> {
     use windows_sys::Win32::Foundation::{INVALID_HANDLE_VALUE, MAX_PATH};
     use windows_sys::Win32::Storage::FileSystem::*;
     use windows_sys::Win32::System::Diagnostics::Debug::{SEM_FAILCRITICALERRORS, SetThreadErrorMode};
@@ -167,7 +180,7 @@ pub fn read() -> Result<Vec<Volume>, String> {
     let mut old = 0u32;
     // SAFETY: this thread's mode; put back below.
     unsafe { SetThreadErrorMode(SEM_FAILCRITICALERRORS, &mut old) };
-    let key = property_key();
+    let key = if ask_shell { property_key() } else { None };
     let system = system_volume();
     let mut out = Vec::new();
     let mut name = vec![0u16; MAX_PATH as usize + 1];
@@ -181,7 +194,7 @@ pub fn read() -> Result<Vec<Volume>, String> {
         let n = name.iter().position(|&c| c == 0).unwrap_or(0);
         let id_units = name[..n].to_vec();
         if let Ok(id) = String::from_utf16(&id_units) {
-            out.push(one(&id_units, &id.to_ascii_lowercase(), key.as_ref(), system.as_deref()));
+            out.push(one(&id_units, &id.to_ascii_lowercase(), ask_shell.then_some(key.as_ref()), system.as_deref()));
         }
         // SAFETY: the find handle and a buffer.
         if unsafe { FindNextVolumeW(h, name.as_mut_ptr(), name.len() as u32) } == 0 {
@@ -197,7 +210,8 @@ pub fn read() -> Result<Vec<Volume>, String> {
     Ok(out)
 }
 
-fn one(id_units: &[u16], id: &str, key: Option<&PROPERTYKEY>, system: Option<&str>) -> Volume {
+/// One volume; `key` None: the shell is not asked (`read_with(false)`).
+fn one(id_units: &[u16], id: &str, key: Option<Option<&PROPERTYKEY>>, system: Option<&str>) -> Volume {
     use windows_sys::Win32::Storage::FileSystem::*;
     let mut z = id_units.to_vec();
     z.push(0);
@@ -222,7 +236,10 @@ fn one(id_units: &[u16], id: &str, key: Option<&PROPERTYKEY>, system: Option<&st
     let sized = unsafe { GetDiskFreeSpaceExW(z.as_ptr(), std::ptr::null_mut(), &mut total, std::ptr::null_mut()) } != 0;
     // The shell takes a drive letter; a volume without one is asked by its GUID path.
     let root = mounts.first().cloned().unwrap_or_else(|| id.to_string());
-    let shell = shell_state(key, &root);
+    let shell = match key {
+        Some(key) => shell_state(key, &root),
+        None => Shell::Unreadable(PROFILE_OFF_PC.into()),
+    };
     Volume {
         id: id.to_string(),
         mounts,
