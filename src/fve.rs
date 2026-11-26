@@ -245,12 +245,63 @@ pub struct After {
     pub suspend_count: Option<u32>,
 }
 
-fn system_device(fve: &dyn Fve, system: &str) -> Result<String, Refusal> {
+/// The calls a suspend or a resume makes (`suspend`, `resume`), and no other: no key read is among
+/// them. The window's helper reaches them through any `Fve` (`impl Switch for dyn Fve`); the
+/// command line in a shell the person already elevated reaches them through `wmi::Bitlocker`
+/// directly (`impl Switch for crate::wmi::Bitlocker`, static calls), so the companion's exe links
+/// the two protection calls but never `Fve`'s vtable with its key read (F9, tests/pe.rs).
+pub trait Switch {
+    fn volumes(&self) -> Result<Vec<(String, String)>, u32>;
+    fn conversion(&self, dev: &str) -> Result<(u32, u32, u32), u32>;
+    fn protection(&self, dev: &str) -> Result<u32, u32>;
+    fn suspend_count(&self, dev: &str) -> Result<u32, u32>;
+    fn protectors(&self, dev: &str) -> Result<Vec<String>, u32>;
+    fn protector_type(&self, dev: &str, id: &str) -> Result<u32, u32>;
+    fn disable(&self, dev: &str, count: u32) -> Result<(), u32>;
+    fn enable(&self, dev: &str) -> Result<(), u32>;
+}
+
+/// `Switch` for a type by its `Fve` calls of the same names.
+macro_rules! switch_by_fve {
+    ($t:ty) => {
+        impl Switch for $t {
+            fn volumes(&self) -> Result<Vec<(String, String)>, u32> {
+                Fve::volumes(self)
+            }
+            fn conversion(&self, dev: &str) -> Result<(u32, u32, u32), u32> {
+                Fve::conversion(self, dev)
+            }
+            fn protection(&self, dev: &str) -> Result<u32, u32> {
+                Fve::protection(self, dev)
+            }
+            fn suspend_count(&self, dev: &str) -> Result<u32, u32> {
+                Fve::suspend_count(self, dev)
+            }
+            fn protectors(&self, dev: &str) -> Result<Vec<String>, u32> {
+                Fve::protectors(self, dev)
+            }
+            fn protector_type(&self, dev: &str, id: &str) -> Result<u32, u32> {
+                Fve::protector_type(self, dev, id)
+            }
+            fn disable(&self, dev: &str, count: u32) -> Result<(), u32> {
+                Fve::disable(self, dev, count)
+            }
+            fn enable(&self, dev: &str) -> Result<(), u32> {
+                Fve::enable(self, dev)
+            }
+        }
+    };
+}
+switch_by_fve!(dyn Fve + '_);
+switch_by_fve!(crate::wmi::Bitlocker);
+switch_by_fve!(crate::fake::Fake);
+
+fn system_device<S: Switch + ?Sized>(fve: &S, system: &str) -> Result<String, Refusal> {
     let list = fve.volumes().map_err(Refusal::Read)?;
     list.into_iter().find(|(_, l)| !l.is_empty() && l.eq_ignore_ascii_case(system)).map(|(d, _)| d).ok_or(Refusal::NoSystemVolume)
 }
 
-fn after(fve: &dyn Fve, dev: &str) -> After {
+fn after<S: Switch + ?Sized>(fve: &S, dev: &str) -> After {
     let protection = fve.protection(dev).ok();
     let suspend_count = if protection == Some(0) { fve.suspend_count(dev).ok() } else { None };
     After { protection, suspend_count }
@@ -258,7 +309,7 @@ fn after(fve: &dyn Fve, dev: &str) -> After {
 
 /// key-suspend: `DisableKeyProtectors(1)` on the Windows volume, only when its own fresh read
 /// says it is encrypted with protection on, and it has a recovery password protector (KEY-10).
-pub fn suspend(fve: &dyn Fve, system: &str) -> Result<After, Refusal> {
+pub fn suspend<S: Switch + ?Sized>(fve: &S, system: &str) -> Result<After, Refusal> {
     let dev = system_device(fve, system)?;
     let (conv, _, _) = fve.conversion(&dev).map_err(Refusal::Read)?;
     if fve.protection(&dev).map_err(Refusal::Read)? != 1 || conv != 1 {
@@ -275,7 +326,7 @@ pub fn suspend(fve: &dyn Fve, system: &str) -> Result<After, Refusal> {
 /// key-resume: `EnableKeyProtectors` on the Windows volume, only when it is encrypted and its
 /// protection is off (suspended). A volume with no key protectors at all is waiting for
 /// activation (a clear key), not suspended: nothing to resume.
-pub fn resume(fve: &dyn Fve, system: &str) -> Result<After, Refusal> {
+pub fn resume<S: Switch + ?Sized>(fve: &S, system: &str) -> Result<After, Refusal> {
     let dev = system_device(fve, system)?;
     let (conv, _, _) = fve.conversion(&dev).map_err(Refusal::Read)?;
     if fve.protection(&dev).map_err(Refusal::Read)? != 0 || conv == 0 || fve.protectors(&dev).map_err(Refusal::Read)?.is_empty() {

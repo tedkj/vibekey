@@ -102,7 +102,9 @@ $cli = "$bundle\VibeKey-cli.exe"
 Copy-Item "$root\target\release\vibekey-cli.exe" $cli -Force
 # The command line that ships has no route to a recovery password (family rule F9, src/companion.rs;
 # tests/pe.rs pins these lines and runs them on the test build's exes): it holds none of the route
-# names, as UTF-8 or UTF-16, it does hold the metadata call it uses (so the search is not blind),
+# names, as UTF-8 or UTF-16 (the two protection calls of suspend and resume it does hold since the
+# 2026-11-26 parity round: an elevated shell may do what the window does), it does hold the
+# metadata call it uses (so the search is not blind),
 # and it was built without the dev hooks. Scanned before anything signs it, and again before
 # makensis packs it.
 # route scan begins
@@ -110,8 +112,8 @@ function AssertNoRoute([string]$file) {
     $latin1 = [Text.Encoding]::GetEncoding(28591)
     $bytes = $latin1.GetString([IO.File]::ReadAllBytes($file))
     $holds = { param([string]$t) foreach ($e in @([Text.Encoding]::UTF8, [Text.Encoding]::Unicode)) { if ($bytes.Contains($latin1.GetString($e.GetBytes($t)))) { return $true } }; return $false }
-    foreach ($n in @("GetKeyProtectorNumericalPassword", "NumericalPassword", "DisableKeyProtectors", "EnableKeyProtectors", "--helper", "runas")) {
-        if (& $holds $n) { throw "the command line holds $n, a route to a recovery password, to protection or to the helper: not bundled" }
+    foreach ($n in @("GetKeyProtectorNumericalPassword", "NumericalPassword", "--helper", "runas")) {
+        if (& $holds $n) { throw "the command line holds $n, a route to a recovery password or to the helper: not bundled" }
     }
     if (-not (& $holds "GetKeyProtectorType")) { throw "the command line lacks GetKeyProtectorType, so the route search would be blind: not bundled" }
     if (& $holds "VIBEKEY_DEV_HOME") { throw "the command line was built with the dev hooks: not bundled" }

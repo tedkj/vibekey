@@ -65,10 +65,17 @@ advice.
 | `help` | Every command, option, default, example and result field |
 | `version` | The app, its version, the contract version (2) and `elevated` |
 | `status [<volume>...] [--private] [--limit N]` | Each volume (or the ones named: `C:`, or a volume id): encrypted or not, its key's backup (where, when, a later failure), the accounts the key could be in, and from an elevated shell how it is protected (the protector types, whether a recovery password exists, whether the key backed up is an older one) |
+| `suspend [--private]` | From a shell you already started as administrator: the window's **Suspend for one restart** on the Windows volume (for a BIOS update or a hardware change); protection comes back by itself after one restart |
+| `resume [--private]` | From a shell you already started as administrator: the window's **Resume now** |
+
+`suspend` and `resume` do what the window's buttons do, with the same checks first: only the
+Windows volume, only when BitLocker itself says it is protected (or suspended), and a suspend only
+when the disk has a recovery password and only for one restart. Have that password at hand before
+the restart (the window's Show key or Save card). From an ordinary shell they say `needs_admin`
+and change nothing; they never ask for administrator rights.
 
 It never reads, shows or saves a recovery password, not even a part, a hash or the length of one,
-and holds no code that could: the 48 digits, the printable card, Suspend and Resume stay in the
-window. Other tools print the recovery password beside the protectors; `status` gives an agent
+and holds no code that could: the 48 digits and the printable card stay in the window. Other tools print the recovery password beside the protectors; `status` gives an agent
 what it needs to advise instead (`recovery_password: true` on the Windows volume before a BIOS
 update, and where the key was backed up). Not elevated, Windows lets no one read BitLocker's own
 records, so each volume says `protection_state: needs_admin` and the command still succeeds; run

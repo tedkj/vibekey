@@ -13,11 +13,18 @@
 //! `protection_state: needs_admin` (a read that half works is not a refusal, F6); elevated, it
 //! reads the method, the conversion, the protection, the lock and the protector list as types.
 //!
+//! `suspend` and `resume` (LOOSEN row 1, the owner's Q5 ruling of 2026-11-26): in a shell that is
+//! ALREADY elevated, the window's Suspend for one restart and Resume now, by the window's helper's
+//! own functions (`fve::suspend`, `fve::resume`) in this process over `wmi::Bitlocker`'s narrow
+//! `fve::Switch` calls; unelevated `needs_admin` and nothing asked. Never a UAC prompt, never the
+//! window's elevated copy.
+//!
 //! The recovery password has no code route here (F9). `read_meta` asks BitLocker through `Meta`,
-//! a trait of this module that holds the metadata calls only: there is no method on it that could
-//! fetch a key, change protection or take the window's elevated path, so neither this file nor
-//! the companion's exe can reach one (tests/pe.rs pins the sources and the built exe). The
-//! window's admin path, its key read and its card are not used at all. What may be said of a key
+//! a trait of this module that holds the metadata calls only, and `suspend`/`resume` reach
+//! BitLocker through `fve::Switch`, which holds the metadata a change needs and the two protection
+//! calls: neither has a method that could fetch a key or take the window's elevated path, so
+//! neither this file nor the companion's exe can reach one (tests/pe.rs pins the sources and the
+//! built exe). The window's admin path, its key read and its card are not used at all. What may be said of a key
 //! is a fact about it: its protector's type, `recovery_password: true|false`, and whether the key
 //! Windows last backed up is no longer among the current ones (`older_key`).
 //!
@@ -119,21 +126,50 @@ const STATUS: Cmd = Cmd {
     ..Cmd::EMPTY
 };
 
+const SWITCH_RESULT: &str = "summary (what changed, in plain words), volume (the Windows volume as status gives it, read again after the change: its protection.status, protection.suspend_count, protection.recovery_password and backup with older_key; null when it could not be read again), after { status (of status_values: the protection as BitLocker reads it right after the change), suspend_count (restarts left before protection comes back by itself; null when protection is on) }, withheld [ the fields left out without --private ].";
+
+const SUSPEND: Cmd = Cmd {
+    name: "suspend",
+    purpose: "Suspend BitLocker on the Windows volume for one restart, as VibeKey's Suspend for one restart does (for a BIOS or firmware update, or a hardware change): until the next restart the disk opens without the TPM check, and protection comes back by itself after that one restart. Only in a shell that is already elevated (it never asks for administrator rights), only the Windows volume, and only when BitLocker's own fresh read says it is encrypted, protected and has a recovery password protector; otherwise nothing is changed.",
+    options: &[core::private("Also give the personal data the volume row leaves out by default (as status --private). Never a recovery password: nothing gives that.")],
+    examples: &["suspend", "suspend --out suspend.json"],
+    result: SWITCH_RESULT,
+    notes: &[
+        "Have the recovery password at hand before the restart (VibeKey's window shows it: Show key, or Save card), in case the PC asks for it; this command line never shows it. A suspend is undone by resume, or by itself after one restart.",
+        "Refusals (nothing changed): needs_admin (the shell is not elevated), no_windows_volume, not_on (protection is not on: already suspended, still encrypting, or not encrypted), no_recovery_password (a restart that asks for one would leave nothing to unlock the disk), bitlocker_refused (BitLocker said no; error.detail has its code), no_bitlocker. no_answer: BitLocker did not answer in time, so whether it changed is not known (status says).",
+    ],
+    values: &[("status", STATUS_VALUES)],
+    ..Cmd::EMPTY
+};
+
+const RESUME: Cmd = Cmd {
+    name: "resume",
+    purpose: "Turn BitLocker's protection on the Windows volume back on now, as VibeKey's Resume now does. Only in a shell that is already elevated (it never asks for administrator rights), only the Windows volume, and only when BitLocker's own fresh read says it is encrypted and suspended (device encryption still waiting to be finished is not suspended: nothing to resume).",
+    options: &[core::private("Also give the personal data the volume row leaves out by default (as status --private). Never a recovery password: nothing gives that.")],
+    examples: &["resume", "resume --out resume.json"],
+    result: SWITCH_RESULT,
+    notes: &["Refusals (nothing changed): needs_admin (the shell is not elevated), no_windows_volume, not_suspended, bitlocker_refused (error.detail has its code), no_bitlocker. no_answer: BitLocker did not answer in time, so whether it changed is not known (status says)."],
+    values: &[("status", STATUS_VALUES)],
+    ..Cmd::EMPTY
+};
+
 /// VibeKey's command line as `cli_core` takes it.
 pub static APP: core::App = core::App {
     name: "vibekey",
     title: "VibeKey",
     exe: "VibeKey-cli.exe",
     version: crate::VERSION,
-    purpose: "Says whether each disk is encrypted with BitLocker and whether, and where, its recovery key is backed up. Its command line never reads, shows or saves a recovery key and never suspends or resumes protection: those stay in VibeKey's window.",
+    purpose: "Says whether each disk is encrypted with BitLocker and whether, and where, its recovery key is backed up; in a shell that is already elevated it also suspends BitLocker on the Windows volume for one restart and resumes it, as the window does. Its command line never reads, shows or saves a recovery key: that stays in VibeKey's window.",
     internal: INTERNAL,
     servers: "with no drive letter mapped to it",
-    commands: &[core::HELP, core::VERSION, STATUS],
-    // Windows did not list the volumes in time; every other word is core's (--out's refusals).
-    states: &["no_answer"],
+    commands: &[core::HELP, core::VERSION, STATUS, SUSPEND, RESUME],
+    // Windows or BitLocker did not answer in time; suspend's and resume's refusals; every other
+    // word is core's (--out's refusals).
+    states: &["no_answer", "needs_admin", "no_windows_volume", "not_on", "not_suspended", "no_recovery_password", "bitlocker_refused", "no_bitlocker", "unreadable"],
     notes: &[
-        "VibeKey's command line only reads. It never reads, shows, prints or saves a recovery password (the 48 digits), nor any part, hash or length of one, and holds no code that could: no option changes that, --private neither. Read keys, Show key, the printable card, Suspend and Resume are in VibeKey's window only.",
+        "VibeKey's command line never reads, shows, prints or saves a recovery password (the 48 digits), nor any part, hash or length of one, and holds no code that could: no option changes that, --private neither. Read keys, Show key and the printable card are in VibeKey's window only.",
         "Other tools print the recovery password in clear text beside the protectors. status gives what an agent needs instead: each protector's type, recovery_password true or false, and whether the key Windows last backed up is an older one.",
+        "suspend and resume change BitLocker's protection of the Windows volume, the window's Suspend for one restart and Resume now, through BitLocker's own records (WMI) with this shell's token: only when that token is already elevated (from an ordinary shell they are refused needs_admin, nothing changed), never a UAC prompt, never the window's elevated copy. They take no volume: only the Windows volume. They check BitLocker's own fresh state first, as the window does, and suspend only with a recovery password protector there and only for one restart.",
         "It never opens a window, a dialog or a UAC prompt, never asks for administrator rights, never changes the window's settings and sends nothing over the network. It reads Windows' list of volumes, the shell's BitLocker state of each, the BitLocker Management event log, this PC's accounts and its work account and domain joins (Windows' local records), the PC's name and the firmware's maker, model and serial, and BitLocker's own records (WMI), which answer only an elevated token. It keeps nothing and reads none of VibeKey's files. Every folder of this user's settings is named without Windows checking that it is there, so a profile kept on a server is never opened: an --out inside VibeKey's own folders there is refused (own_folder), and with the local app data folder not on this PC the shell is not asked for any volume's state (state_reason profile_off_pc).",
         "Without --private these are left out and named in withheld: the volume ids, the profile folder's name in a folder mount (X:\\Users\\•••\\...), the protectors' key ids and the backed-up key's id, the PC's serial number, the linked Microsoft accounts' mail domains, addresses and local account names, the work account's user, and the organisation of a work account that is only registered (keys are never backed up there). Refs stand in (v1, v2 for volumes; k1, k2 for keys), handed out in order within one answer: one ref is one key there. Always given: the PC's name, maker and model (the recovery key page lists keys by the device's name), the organisation of a joined work account and the domain (whose IT can look a key up).",
         "Sizes are bytes, times local RFC 3339 with the offset; unknown is null. Labels and names are as Windows gives them, cleaned of invisible characters at the source.",
@@ -289,6 +325,35 @@ pub fn read_wmi() -> MetaRead {
     .unwrap_or(MetaRead::NoAnswer)
 }
 
+/// How long BitLocker gets to make a suspend or resume and read the volume again; past it the
+/// answer is `no_answer` (whether it changed is not known).
+pub const CHANGE_WAIT: Duration = Duration::from_secs(60);
+
+/// Which change `suspend` and `resume` ask for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Change {
+    Suspend,
+    Resume,
+}
+
+/// A change made (`fve::suspend` / `fve::resume`, the window's helper's own), None past
+/// `CHANGE_WAIT`.
+pub type SwitchFn = Box<dyn Fn(Change) -> Option<Result<crate::fve::After, crate::fve::Refusal>>>;
+
+/// The change in this process with this token (asked only when it is elevated): BitLocker's
+/// records on a thread of their own (COM there), the Windows volume from the Windows folder, then
+/// the window's helper's own function over `wmi::Bitlocker`'s `Switch` calls (no key read linked).
+pub fn switch_wmi(c: Change) -> Option<Result<crate::fve::After, crate::fve::Refusal>> {
+    within(CHANGE_WAIT, move || {
+        let system = crate::fve::system_letter().unwrap_or_default();
+        let b = crate::wmi::Bitlocker::connect().map_err(crate::fve::Refusal::Read)?;
+        match c {
+            Change::Suspend => crate::fve::suspend(&b, &system),
+            Change::Resume => crate::fve::resume(&b, &system),
+        }
+    })
+}
+
 /// An output file written whole or not at all (path, bytes, may replace, protected folders).
 pub type WriteFn = Box<core::Writer>;
 
@@ -300,6 +365,8 @@ pub struct Services {
     pub volumes: Box<dyn Fn() -> Option<Result<Vec<Volume>, String>>>,
     /// BitLocker's records (`read_wmi`).
     pub meta: Box<dyn Fn() -> MetaRead>,
+    /// A suspend or resume (`switch_wmi`), called only when `elevated` is `Some(true)`.
+    pub switch: SwitchFn,
     /// The BitLocker Management events (`events::read`).
     pub events: Box<dyn Fn() -> Result<Vec<BackupEvent>, ReadError>>,
     /// The linked Microsoft accounts and the joins (`accounts::read`).
@@ -329,6 +396,7 @@ impl Services {
             // folder (where it keeps, and makes, its caches) is a folder on this PC.
             volumes: Box::new(|| within(VOLUMES_WAIT, || crate::volumes::read_with(shell_allowed(&crate::host::local_app_data_unverified)))),
             meta: Box::new(read_wmi),
+            switch: Box::new(switch_wmi),
             events: Box::new(crate::events::read),
             accounts: Box::new(crate::accounts::read),
             pc: Box::new(|| (crate::host::computer_name(), crate::smbios::read().unwrap_or_default())),
@@ -513,6 +581,9 @@ pub fn pick(s: &str) -> Option<Pick> {
 /// A parsed line as VibeKey's own: each volume argument judged by its text before anything is
 /// read (F13: it only ever picks from the list).
 pub fn line(p: &core::Parsed) -> Result<Line, Usage> {
+    if p.name() == SUSPEND.name || p.name() == RESUME.name {
+        return Ok(Line { volumes: Vec::new(), private: p.flag("--private"), limit: LIMIT as usize });
+    }
     if p.name() != STATUS.name {
         return Ok(Line { volumes: Vec::new(), private: false, limit: LIMIT as usize });
     }
@@ -590,6 +661,8 @@ pub fn execute(args: &[OsString], s: &Services) -> (String, i32) {
     };
     core::execute(&APP, args, &world, prepare, |l: Line, call: &Call| match call.parsed().name() {
         "status" => status(&l, s),
+        "suspend" => switch(&l, s, Change::Suspend),
+        "resume" => switch(&l, s, Change::Resume),
         // `cli_core` answers help and version itself.
         _ => Outcome { result: None, error: None },
     })
@@ -1097,6 +1170,62 @@ fn status(l: &Line, s: &Services) -> Outcome<J> {
         fields.push("accounts.work.tenant");
     }
     result.set("withheld", core::withheld(l.private, &fields));
+    Outcome::ok(result)
+}
+
+/// `suspend` / `resume` (LOOSEN row 1, Q5): only with a token that is elevated for sure (else
+/// `needs_admin`, and the change is never asked for); the window's helper's own function
+/// (`fve::suspend` / `fve::resume`: BitLocker's own fresh read first, the Windows volume only, a
+/// suspend only with a recovery password protector and for one restart), then the Windows volume
+/// read again as `status` reads it. One step, no plan file: nothing on this route rests on a file
+/// (a suspend is undone by `resume` or by the next restart; a resume makes the PC safer), and a
+/// killed command leaves only BitLocker's own state, which `status` reads and either command can
+/// change (F22).
+fn switch(l: &Line, s: &Services, c: Change) -> Outcome<J> {
+    use crate::fve::Refusal;
+    if s.elevated != Some(true) {
+        return Outcome::fail(Failure::new("refused", "Suspending or resuming BitLocker needs a shell that is already elevated; this command line never asks for administrator rights, so nothing was changed.").with_state("needs_admin"));
+    }
+    let after = match (s.switch)(c) {
+        None => return Outcome::fail(Failure::new("io", "BitLocker did not answer in time, so whether the protection changed is not known.").with_state("no_answer")),
+        Some(Ok(a)) => a,
+        Some(Err(r)) => {
+            let f = match r {
+                Refusal::NoSystemVolume => Failure::new("refused", "BitLocker does not list the Windows volume, so nothing was changed.").with_state("no_windows_volume"),
+                Refusal::NotOn => Failure::new("refused", "The Windows volume's protection is not on (already suspended, still encrypting, or not encrypted), so nothing was changed.").with_state("not_on"),
+                Refusal::NotSuspended => Failure::new("refused", "The Windows volume's protection is not suspended, so there is nothing to resume.").with_state("not_suspended"),
+                Refusal::NoRecoveryPassword => Failure::new("refused", "The Windows volume has no recovery password, so it was not suspended: a restart that asks for one would leave nothing to unlock it with.").with_state("no_recovery_password"),
+                Refusal::Read(code) if ACCESS_DENIED.contains(&code) => Failure::new("refused", "BitLocker refused this token, so nothing was changed.").with_state("needs_admin").with_detail(hex(code)),
+                Refusal::Read(crate::wmi::WBEM_E_INVALID_NAMESPACE) => Failure::new("refused", "BitLocker's records are not on this Windows, so nothing was changed.").with_state("no_bitlocker"),
+                Refusal::Read(code) => Failure::new("io", "BitLocker's state could not be read before the change, so nothing was changed.").with_state("unreadable").with_detail(hex(code)),
+                Refusal::Refused(code) => Failure::new("refused", "BitLocker refused the change, so nothing was changed.").with_state("bitlocker_refused").with_detail(hex(code)),
+            };
+            return Outcome::fail(f);
+        }
+    };
+    // The Windows volume read again as status reads it (its protection, its backup, older_key).
+    let again = status(&Line { volumes: Vec::new(), private: l.private, limit: LIMIT_MAX as usize }, s);
+    let volume = again.result.as_ref().and_then(|r| r.get("volumes")).and_then(|v| match v {
+        J::Arr(rows) => rows.iter().find(|row| row.get("system") == Some(&J::from(true))).cloned(),
+        _ => None,
+    });
+    let withheld = again.result.as_ref().and_then(|r| r.get("withheld")).cloned().unwrap_or(J::Arr(Vec::new()));
+    // ProtectionStatus as read right after the change (`fve::After`), of status_values: the volume
+    // was fully encrypted with protectors (the engine's own check before it), so 0 is suspended.
+    let after_status = after.protection.map(|p| match p {
+        1 => "on",
+        0 => "suspended",
+        2 => "locked",
+        _ => "unknown",
+    });
+    let summary = match (c, after.protection, after.suspend_count) {
+        (Change::Suspend, Some(0), Some(n)) => format!("BitLocker on the Windows volume is suspended: until the next restart it opens without the TPM check; protection comes back by itself after {n} restart{}.", if n == 1 { "" } else { "s" }),
+        (Change::Suspend, _, _) => "BitLocker on the Windows volume was asked to suspend for one restart; its protection as read again is in after.".to_string(),
+        (Change::Resume, Some(1), _) => "BitLocker on the Windows volume is protecting it again.".to_string(),
+        (Change::Resume, _, _) => "BitLocker on the Windows volume was asked to resume; its protection as read again is in after.".to_string(),
+    };
+    let mut result = J::result(summary, vec![("volume", volume.unwrap_or(J::Null)), ("after", obj! { "status" => after_status, "suspend_count" => after.suspend_count })]);
+    result.set("withheld", withheld);
     Outcome::ok(result)
 }
 
