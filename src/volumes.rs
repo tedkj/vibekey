@@ -163,8 +163,8 @@ pub fn read() -> Result<Vec<Volume>, String> {
 }
 
 /// Why the shell was not asked for a volume's state (`read_with(false)`): this user's local app
-/// data folder is not a folder on this PC.
-pub const PROFILE_OFF_PC: &str = "profile_off_pc";
+/// data folder is not a folder on this PC. The command line's shared word for it (`cli_core`).
+pub const PROFILE_OFF_PC: &str = crate::cli_core::PROFILE_OFF_PC;
 
 /// `read`, with the shell asked for each volume's state (`ask_shell`) or not: then each says
 /// `Shell::Unreadable(PROFILE_OFF_PC)`. The shell's property store keeps a cache under this

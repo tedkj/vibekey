@@ -47,7 +47,7 @@
 use crate::accounts::{Accounts, Entra};
 use crate::backup::{self, Known};
 use crate::bitlocker::Shell;
-use crate::cli_core::{self as core, Arg, Call, Cmd, Failure, J, Outcome, Type, Usage};
+use crate::cli_core::{self as core, Arg, Call, Cmd, Failure, J, Outcome, PROFILE_OFF_PC, Type, Usage};
 use crate::cli_guard::{self as guard, Checked, Places, Probe, Protected};
 use crate::events::{BackupEvent, Dest, ReadError};
 use crate::fve::{ProtectorInfo, VolumeInfo};
@@ -422,7 +422,7 @@ impl Places for Services {
 
 /// The app's own folders, which `--out` never writes into: the profile's
 /// (`host::paths_unverified`: fetched without Windows checking that they are there, so a profile
-/// redirected to a share is never contacted; `own_off_pc` judges the text), or a dev home's in a
+/// redirected to a share is never contacted; `cli_guard::on_this_pc` judges the text), or a dev home's in a
 /// dev-hooks build with VIBEKEY_DEV_HOME set, as the window's `main` takes it; and a portable
 /// copy's beside the exe (`portable::paths`), decided without `portable::detect`, which writes a
 /// probe file there. The companion reads none of them.
@@ -444,9 +444,9 @@ pub fn folders() -> Vec<PathBuf> {
 
 // ---------- folders off this PC (a profile kept on a server) ----------
 
-/// The word a volume's `state_reason` gives when the shell was not asked for its state
-/// (`volumes::read_with(false)`): this user's local app data folder is not a folder on this PC.
-pub const PROFILE_OFF_PC: &str = crate::volumes::PROFILE_OFF_PC;
+// The app's own folders are judged by the shared helpers (`cli_guard::on_this_pc`,
+// `protected_on_pc`, `inside_by_share`; `cli_core::off_pc_refusal`, `PROFILE_OFF_PC`, also a
+// volume's `state_reason` when the shell was not asked: `volumes::PROFILE_OFF_PC` is core's word).
 
 /// The guard's walk of one folder (`walk`: from the drive down, each step looked at as itself, a
 /// junction judged by its target, nothing followed, any error but "not found" a refusal), and
@@ -455,19 +455,10 @@ fn walk_folder(c: &Checked) -> Result<bool, guard::WalkRefusal> {
     guard::walk(c, guard::WalkRules { junctions: true, ..guard::WalkRules::default() }).map(|w| w.is_folder())
 }
 
-/// Whether `p` is on this PC: its text passes the path rule with no server known, and `walk`
-/// judges every step local (or finds one not there: nothing past it can be reached; its text still
-/// protects it). A share, a mapped network drive, a link, a device, an odd name or a step that
-/// cannot be looked at is off this PC, and the folder is then never opened.
-fn on_pc_by(p: &Path, walk: &dyn Fn(&Checked) -> Result<bool, guard::WalkRefusal>) -> bool {
-    let Ok(c) = guard::check_path(p, Path::new(""), &guard::NoPlaces) else { return false };
-    matches!(walk(&c), Ok(_) | Err(guard::WalkRefusal::Missing { .. }))
-}
-
 /// Whether the shell may be asked for the volumes' BitLocker state: the local app data folder
 /// `fetch` names (`host::local_app_data_unverified`: nothing opened to name it) is a folder that is
-/// there on this PC (`on_pc_by`, and it exists: Windows makes the shell's cache folders under it
-/// otherwise).
+/// there on this PC (as `cli_guard::on_this_pc` judges, and it exists: Windows makes the shell's
+/// cache folders under it otherwise).
 pub fn shell_allowed(fetch: &dyn Fn() -> Option<PathBuf>) -> bool {
     shell_allowed_by(fetch, &walk_folder)
 }
@@ -478,70 +469,9 @@ fn shell_allowed_by(fetch: &dyn Fn() -> Option<PathBuf>, walk: &dyn Fn(&Checked)
     matches!(walk(&c), Ok(true))
 }
 
-/// The own folders split: on this PC (protected by the guard, which opens them) and not (compared
-/// by text only, `off_pc_refusal`).
-fn own_off_pc(own: &[PathBuf]) -> (Vec<PathBuf>, Vec<PathBuf>) {
-    own.iter().cloned().partition(|p| on_pc_by(p, &walk_folder))
-}
-
-/// A path's text for comparing with a folder off this PC, nothing opened: absolute and verbatim
-/// (`cli_guard::verbatim`, text), the verbatim prefix taken off (`\\?\UNC\srv` is `\\srv`), a drive
-/// letter that `table` maps to a share written as that share (`\Device\LanmanRedirector\;Z:…\srv\
-/// share`, the newer `\Device\Mup\;LanmanRedirector\;Z:…\srv\share`, `\??\UNC\srv\share` for a
-/// `subst` onto one) and a `subst` onto a local path followed (at most four times), then lower
-/// case with no trailing separator.
-fn share_key(p: &Path, table: &dyn Fn(u16) -> Option<Vec<u16>>) -> String {
-    use std::os::windows::ffi::OsStrExt;
-    let w = |s: &str| s.encode_utf16().collect::<Vec<u16>>();
-    let starts = |v: &[u16], pre: &str| v.len() >= pre.len() && String::from_utf16_lossy(&v[..pre.encode_utf16().count()]).eq_ignore_ascii_case(pre);
-    let mut v: Vec<u16> = guard::verbatim(p, Path::new("")).as_os_str().encode_wide().collect();
-    for _ in 0..4 {
-        if starts(&v, r"\\?\UNC\") {
-            v = [w(r"\\"), v[8..].to_vec()].concat();
-        } else if starts(&v, r"\\?\") {
-            v = v[4..].to_vec();
-        }
-        let letter = v.len() >= 2 && v[1] == u16::from(b':') && v[0] < 128 && (v[0] as u8).is_ascii_alphabetic();
-        let Some(target) = letter.then(|| table(v[0])).flatten() else { break };
-        let rest = v[2..].to_vec();
-        if starts(&target, r"\??\UNC\") {
-            v = [w(r"\\"), target[8..].to_vec(), rest].concat();
-            break;
-        }
-        if starts(&target, r"\??\") {
-            v = [target[4..].to_vec(), rest].concat();
-            continue;
-        }
-        // A redirector's name for the drive: the share follows its `\;X:<id>` part.
-        let t = String::from_utf16_lossy(&target);
-        if let Some(at) = t.rfind(r"\;").and_then(|i| t[i + 2..].find('\\').map(|j| i + 2 + j + 1)) {
-            v = [w(r"\\"), w(&t[at..]), rest].concat();
-        }
-        break;
-    }
-    String::from_utf16_lossy(&v).to_lowercase().trim_end_matches('\\').to_string()
-}
-
-/// `path` is one of `folders` or inside one, by text only (`share_key`, whole parts).
-fn inside_by_share(path: &Path, folders: &[PathBuf], table: &dyn Fn(u16) -> Option<Vec<u16>>) -> bool {
-    let k = share_key(path, table);
-    folders.iter().map(|f| share_key(f, table)).any(|f| !f.is_empty() && (k == f || k.strip_prefix(&f).is_some_and(|r| r.starts_with('\\'))))
-}
-
-/// The refusal of an `--out` inside an own folder that is not on this PC (`own_off_pc`), by its
-/// text alone (case-blind, whole parts, a mapped letter through its share from `table`: Windows'
-/// drive table, read locally), in core's shape (`own_folder`), before core runs: so a session
-/// connected to that server can never replace the window's files there. None: core judges the line
-/// as always.
-fn off_pc_refusal(args: &[OsString], s: &Services, off_pc: &[PathBuf], table: &dyn Fn(u16) -> Option<Vec<u16>>) -> Option<(String, i32)> {
-    if off_pc.is_empty() {
-        return None;
-    }
-    let p = core::parse(&APP, args).ok()?;
-    let v = p.text("--out")?;
-    let cwd = std::env::current_dir().unwrap_or_default();
-    let c = guard::check_path(Path::new(v), &cwd, s).ok()?;
-    inside_by_share(c.as_path(), off_pc, table).then(|| (core::render::<()>(&APP, s.elevated, Some(p.name()), None, Some(&core::file_refusal(&APP, "--out", &[".json"], Path::new(v), guard::Refusal::OwnFolder))), 1))
+/// The world core judges a line in, with `protected` as the folders no output may go into.
+fn world(s: &Services, protected: Protected) -> core::World<'_> {
+    core::World { places: s, probe: &*s.probe, write: &*s.write, protected, elevated: s.elevated, cwd: std::env::current_dir().unwrap_or_default() }
 }
 
 // ---------- the command line, typed ----------
@@ -629,14 +559,13 @@ pub fn panic_doc(command: Option<&str>, at: Option<String>) -> String {
 /// The document and the exit code for a command line (`cli_core::execute`): 0 did everything
 /// asked, 1 did not, 2 the line was wrong.
 pub fn execute(args: &[OsString], s: &Services) -> (String, i32) {
-    let write: &core::Writer = &*s.write;
     // An own folder that is not on this PC (a profile kept on a server) is never opened: left out
     // of the folders the guard opens to protect, and an `--out` inside it refused by its text.
-    let (here, off_pc) = own_off_pc(&s.own);
-    if let Some(refused) = off_pc_refusal(args, s, &off_pc, &crate::host::dos_target) {
+    let (protected, off_pc) = guard::protected_on_pc(&s.own, s.protect_system);
+    let world = world(s, protected);
+    if let Some(refused) = core::off_pc_refusal(&APP, args, &world, &off_pc) {
         return refused;
     }
-    let world = core::World { places: s, probe: &*s.probe, write, protected: Protected::new(here, s.protect_system), elevated: s.elevated, cwd: std::env::current_dir().unwrap_or_default() };
     let prepare = |p: &core::Parsed| {
         // Live checks only: a panic on purpose, to see the hook answer (pe.rs). Never in a shipped
         // build.
