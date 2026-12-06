@@ -102,7 +102,7 @@ fn rename_open(h: windows_sys::Win32::Foundation::HANDLE, to: &Path) -> std::io:
     let info = buf.as_mut_ptr() as *mut FILE_RENAME_INFO;
     // SAFETY: `buf` is zeroed, aligned and large enough for the header and the name with its NUL.
     unsafe {
-        (*info).Anonymous.ReplaceIfExists = true;
+        (*info).Anonymous.ReplaceIfExists = 1;
         (*info).RootDirectory = std::ptr::null_mut();
         (*info).FileNameLength = (name.len() * 2) as u32;
         std::ptr::copy_nonoverlapping(name.as_ptr(), (info as *mut u8).add(head) as *mut u16, name.len());
@@ -316,7 +316,7 @@ pub fn delete(s: &Saved) -> Result<(), Refused> {
     }
     // SAFETY: our handle, open until `h` drops.
     unsafe {
-        let info = FILE_DISPOSITION_INFO { DeleteFile: true };
+        let info = FILE_DISPOSITION_INFO { DeleteFile: 1 };
         if SetFileInformationByHandle(h.0, FileDispositionInfo, (&info as *const FILE_DISPOSITION_INFO).cast(), size_of::<FILE_DISPOSITION_INFO>() as u32) == 0 {
             return Err(Refused::Failed(std::io::Error::last_os_error().to_string()));
         }
