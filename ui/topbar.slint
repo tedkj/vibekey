@@ -94,7 +94,7 @@ export component TopBar inherits Rectangle {
                 text: "Read keys";
                 icon: AppIcons.shield;
                 kind: ButtonKind.primary;
-                tooltip: "Read the protectors and recovery keys (one administrator prompt; run VibeKey in an administrator's session). They stay in locked memory for 10 minutes, never on the clipboard or in a file but the card you save.";
+                tooltip: "Read the protectors and recovery keys (one administrator prompt). They stay in locked memory for 10 minutes, never on the clipboard or in a file but the card you save.";
                 enabled: !root.job-running;
                 inert: root.inert;
                 clicked => { root.read-keys(); }
@@ -127,7 +127,7 @@ export component TopBar inherits Rectangle {
             Button {
                 text: "Suspend for one restart…";
                 icon: AppIcons.shield;
-                tooltip: "Before a BIOS update or a hardware change (one administrator prompt; run VibeKey in an administrator's session)";
+                tooltip: "Before a BIOS update or a hardware change (one administrator prompt)";
                 enabled: !root.job-running;
                 inert: root.inert;
                 clicked => { root.suspend-clicked(); }
@@ -138,7 +138,7 @@ export component TopBar inherits Rectangle {
             Button {
                 text: "Resume now";
                 icon: AppIcons.shield;
-                tooltip: "Turn protection back on now (one administrator prompt; run VibeKey in an administrator's session)";
+                tooltip: "Turn protection back on now (one administrator prompt)";
                 enabled: !root.job-running;
                 inert: root.inert;
                 clicked => { root.resume-clicked(); }

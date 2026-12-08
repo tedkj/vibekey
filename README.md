@@ -26,9 +26,13 @@ the key if the PC asked for it?
 - **Suspend for one restart** before a BIOS update, and resume.
 
 The recovery passwords are held in locked memory for 10 minutes after Read keys, then wiped.
-Forget keys wipes them at once, and so do closing the window and the PC going to sleep. They are
-never written anywhere except into the card file you save: not to the clipboard (there is no Copy
-button), not to a log, a report or the settings.
+Forget keys wipes them at once, and so do closing the window and the PC going to sleep. VibeKey
+never writes them anywhere except into the card file you save: not to the clipboard (there is no
+Copy button), not to a log, a report or the settings. Three copies are out of its reach, so it
+cannot wipe them: Windows' management service (WMI), which hands the key over, keeps its own
+copy for a while; while a key is shown, Windows' screen reader interface is given its digits, so
+a screen reader can read them out; and when you print the card, your browser and the print queue
+hold the page like any other.
 
 ## What it touches on your PC
 
