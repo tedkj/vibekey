@@ -1,6 +1,6 @@
 [package]
 name = "vibekey"
-version = "0.2.2-preview"
+version = "0.2.3"
 description = "VibeKey: Whether each disk is encrypted with BitLocker, where its recovery key is, and a printable card to keep it on."
 authors = ["Ted K. Johansen"]
 license = "AGPL-3.0-only"
