@@ -32,13 +32,16 @@ Copy button), not to a log, a report or the settings. Three copies are out of it
 cannot wipe them: Windows' management service (WMI), which hands the key over, keeps its own
 copy for a while; while a key is shown, Windows' screen reader interface is given its digits, so
 a screen reader can read them out; and when you print the card, your browser and the print queue
-hold the page like any other.
+hold the page like any other. While a key is shown, its digits also sit in an ordinary text
+string in the window's own memory, outside the locked memory, so in that time Windows may write
+them to the page file. VibeKey zeroes that string when the key is hidden.
 
 ## What it touches on your PC
 
 - Reading keys, suspending and resuming need administrator rights: VibeKey asks once each time
   through the normal Windows prompt and runs that one job in a short helper, then the helper
-  exits. Everything else runs as you.
+  exits. Everything else runs as you. The helper is this same program, started again with
+  administrator rights. The Windows prompt shows its publisher. Check it before you agree.
 - It keeps only the theme, in `%APPDATA%\com.tedkj.vibekey`. Started from a USB stick (or with a
   file named `portable` beside the exe) it keeps that beside the exe instead, in `VibeKey-data`.
 - It changes nothing on the disks except when you press Suspend or Resume.
@@ -48,6 +51,10 @@ hold the page like any other.
 Nothing, unless you press About's "Check this install": then it fetches the published release
 list from getvibeware.com to compare your copy with it. VibeKey doesn't update itself; new
 versions come from Releases or getvibeware.com.
+
+The check of this copy's own files stays offline, so it does not ask whether the signing
+certificate was revoked. It compares each file with the signed release list instead. An old copy
+of that list can hide that a newer version exists. It cannot make a changed file pass.
 
 ## From a script or an AI agent
 
@@ -153,22 +160,35 @@ It never opens a window, a dialog or a UAC prompt, never changes the window's se
 nothing, reads none of VibeKey's files and sends nothing over the network: everything it reads is
 Windows' own local records. `VibeKey.exe` itself still takes no options of the command line's.
 
+`cli_guard.rs` and `cli_core.rs` in `src\` are the same files in every VibeWare app, byte for
+byte. Not every app uses every part of them.
+
 ## Download
 
 Get the installer from [Releases](https://github.com/tedkj/vibekey/releases) or from
 [getvibeware.com](https://getvibeware.com). It installs for your user only, without admin rights.
-The installer, VibeKey.exe and its uninstaller are code signed by "Open Source Developer Ted
-Kenneth Johansen" (right-click the file, Properties › Digital Signatures). The certificate is
-new, so Windows SmartScreen may still warn until it has built up reputation. You can also compare
-the installer's SHA-256 with the one on the release page:
+The installer, VibeKey.exe, VibeKey-cli.exe and the uninstaller are code signed by "Open Source
+Developer Ted Kenneth Johansen" (right-click the file, Properties › Digital Signatures). The
+certificate is new, so Windows SmartScreen may still warn until it has built up reputation. You
+can also compare the installer's SHA-256 with the one on the release page:
 
 ```powershell
 Get-FileHash .\VibeKey_0.2.2-preview_x64-setup.exe
 ```
 
+Builds are not reproducible yet. The hash and the signature show that your download is the
+published file. They do not show that it was built from this source.
+
+The uninstaller removes both exes, the uninstaller itself, the licence files, the Start menu
+shortcut, the install folder when nothing else is left in it, and the uninstall entry in the
+registry (`HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\VibeKey`). It leaves the theme
+setting in `%APPDATA%\com.tedkj.vibekey`, so a reinstall finds it. Delete that folder yourself to
+remove everything. A recovery card you saved stays where you saved it.
+
 ## Building from source
 
-You need a current stable Rust toolchain on Windows (the MSVC target).
+You need Rust on Windows (the MSVC target). `rust-toolchain.toml` pins Rust 1.99.1, and rustup
+picks it up by itself.
 
 ```sh
 cargo build --release --locked
@@ -176,6 +196,13 @@ cargo build --release --locked
 
 The app is then at `target\release\vibekey.exe`, its command line at
 `target\release\vibekey-cli.exe`.
+
+The test suites are kept out of this repository. Comments in the code that name a file under
+`tests/` refer to them. Short codes in comments, such as RAB-3, and mentions of SPEC or DECISIONS
+point to the author's own notes, which are not published.
+
+`cargo audit` reports 0 vulnerabilities, and a handful of "unmaintained" notices for crates that
+the UI toolkit (Slint) pulls in. Those have no fixed version upstream yet.
 
 ### Building the installer
 
