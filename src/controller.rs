@@ -1099,12 +1099,8 @@ impl App {
             Outcome::Stopped => {}
             Outcome::Gone if job != Job::Read => self.toast(&format!("{what} did not finish: the helper ended before it was done. It may have happened anyway, so the drive's state is read again."), ToastKind::Error, None),
             Outcome::Gone => self.toast(&format!("{what} did not finish: the helper ended before it was done. Nothing it sent is shown."), ToastKind::Error, None),
-            Outcome::Failed(e) => self.toast(&format!("{what} failed: {}.", crate::text::clean(&e)), ToastKind::Error, None),
-            Outcome::NeverConnected(e) => self.toast(
-                &format!("{what} failed: {}. If Windows asked for another account's password, run VibeKey while signed in as an administrator.", crate::text::clean(&e)),
-                ToastKind::Error,
-                None,
-            ),
+            // The helper's own sentences for another account's password run past the usual cap.
+            Outcome::Failed(e) | Outcome::NeverConnected(e) => self.toast(&format!("{what} failed: {}.", crate::text::clean_max(&e, 400)), ToastKind::Error, None),
             Outcome::Read { volumes, passwords, events } => {
                 let n = passwords.len();
                 {

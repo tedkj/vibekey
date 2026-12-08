@@ -41,7 +41,9 @@ them to the page file. VibeKey zeroes that string when the key is hidden.
 - Reading keys, suspending and resuming need administrator rights: VibeKey asks once each time
   through the normal Windows prompt and runs that one job in a short helper, then the helper
   exits. Everything else runs as you. The helper is this same program, started again with
-  administrator rights. The Windows prompt shows its publisher. Check it before you agree.
+  administrator rights. The Windows prompt shows its publisher. Check it before you agree. It
+  also works when a standard user types an administrator's name and password (or PIN) at that
+  prompt.
 - It keeps only the theme, in `%APPDATA%\com.tedkj.vibekey`. Started from a USB stick (or with a
   file named `portable` beside the exe) it keeps that beside the exe instead, in `VibeKey-data`.
 - It changes nothing on the disks except when you press Suspend or Resume.
