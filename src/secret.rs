@@ -1,4 +1,4 @@
-//! The recovery password's only home (SPEC section 5, binding).
+//! The recovery password's only home.
 //!
 //! `Locked` is a buffer of whole pages from `VirtualAlloc`, pinned with `VirtualLock` (not
 //! written to the page file), left out of Windows Error Reporting's dumps
@@ -29,7 +29,7 @@ const PAGE: usize = 4096;
 
 /// Set for good once a `Locked` could not be pinned (`VirtualLock`: the process's lock quota ran
 /// out) or left out of crash reports (`WerRegisterExcludedMemoryBlock`: its table is full). The
-/// window says so once (KEY-9); the buffer still works and is still wiped.
+/// window says so once; the buffer still works and is still wiped.
 static UNGUARDED: AtomicBool = AtomicBool::new(false);
 
 /// Whether any `Locked` so far went without its page-file or crash-report guard.

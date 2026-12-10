@@ -5,7 +5,7 @@
 //! The shell property `System.Volume.BitLockerProtection` is undocumented. Its values come from
 //! the property's own schema (`IPropertyDescription::GetEnumTypeList`, read on Ted's box by
 //! `volumes::tests::the_schema_names_every_value_we_map`) and from what volumes on Ted's
-//! machines returned (DECISIONS.md). A value not in the table is "unknown (value N)".
+//! machines returned. A value not in the table is "unknown (value N)".
 
 /// The shell property's state of a volume.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -156,7 +156,7 @@ pub fn shell_silent(s: &Shell) -> bool {
 /// A volume's state from the shell's and, once read, BitLocker's own: where the shell says
 /// nothing (Windows Sandbox answers no value for any volume, encrypted or not), BitLocker's
 /// stands in; its "waiting" (a protector list read and empty) wins over the shell's "suspended"
-/// (value 5), should the shell ever say 5 for it (R-KEY-4: unseen).
+/// (value 5), should the shell ever say 5 for it (unseen).
 pub fn merged(shell: &Shell, info: Option<&crate::fve::VolumeInfo>) -> Shell {
     match info {
         Some(i) if shell_silent(shell) => wmi_state(i),

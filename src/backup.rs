@@ -1,5 +1,5 @@
 //! "Where would the customer find the key?": what the BitLocker Management events prove about
-//! one volume (SPEC section 2). Pure.
+//! one volume. Pure.
 
 use crate::events::{BackupEvent, Dest};
 
@@ -85,7 +85,7 @@ pub fn dest_words(dest: Dest, tenant: Option<&str>, domain: Option<&str>) -> Str
     }
 }
 
-/// The summary line for an encrypted volume (SPEC section 2): "Key backed up to: work account
+/// The summary line for an encrypted volume: "Key backed up to: work account
 /// firma.no (14.03.2026)" or "No backup Windows can show. …". `date` formats Unix seconds.
 pub fn line(ev: &Evidence, tenant: Option<&str>, domain: Option<&str>, date: &dyn Fn(i64) -> String) -> String {
     match ev.known {

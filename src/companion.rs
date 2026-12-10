@@ -1,7 +1,7 @@
 //! The command line, for scripts and AI agents: `VibeKey-cli.exe <command> [arguments]` (contract
 //! 2, the same in every VibeWare app), a console program beside the window's exe
 //! (src/bin/vibekey-cli.rs hands over here). The window's own argument parser is `cli.rs`; this
-//! module is the companion's (family rule F5). Exactly one JSON document on stdout and an exit
+//! module is the companion's. Exactly one JSON document on stdout and an exit
 //! code; no window, dialog, tray, elevation, release-list check or prefs write, and no network.
 //!
 //! One command does work, `status`: is each volume encrypted, and is its recovery key backed up,
@@ -10,16 +10,16 @@
 //! accounts and the joins, `accounts::read`; the PC's name and its firmware's maker, model and
 //! serial), and it always tries BitLocker's own records (WMI) for the metadata the window's Read
 //! keys shows: the token decides. Not elevated, Windows answers access denied and each volume says
-//! `protection_state: needs_admin` (a read that half works is not a refusal, F6); elevated, it
+//! `protection_state: needs_admin` (a read that half works is not a refusal); elevated, it
 //! reads the method, the conversion, the protection, the lock and the protector list as types.
 //!
-//! `suspend` and `resume` (LOOSEN row 1, the owner's Q5 ruling of 2026-11-26): in a shell that is
+//! `suspend` and `resume` (the owner's ruling of 2026-11-26): in a shell that is
 //! ALREADY elevated, the window's Suspend for one restart and Resume now, by the window's helper's
 //! own functions (`fve::suspend`, `fve::resume`) in this process over `wmi::Bitlocker`'s narrow
 //! `fve::Switch` calls; unelevated `needs_admin` and nothing asked. Never a UAC prompt, never the
 //! window's elevated copy.
 //!
-//! The recovery password has no code route here (F9). `read_meta` asks BitLocker through `Meta`,
+//! The recovery password has no code route here. `read_meta` asks BitLocker through `Meta`,
 //! a trait of this module that holds the metadata calls only, and `suspend`/`resume` reach
 //! BitLocker through `fve::Switch`, which holds the metadata a change needs and the two protection
 //! calls: neither has a method that could fetch a key or take the window's elevated path, so
@@ -28,15 +28,15 @@
 //! is a fact about it: its protector's type, `recovery_password: true|false`, and whether the key
 //! Windows last backed up is no longer among the current ones (`older_key`).
 //!
-//! Volume arguments only pick from the volumes Windows lists in this run (F13): a letter or a
+//! Volume arguments only pick from the volumes Windows lists in this run: a letter or a
 //! volume id compared as text with that list, never handed to Windows as typed.
 //!
-//! Personal data beside the point (F10) is left out without `--private` and named in `withheld`:
+//! Personal data beside the point is left out without `--private` and named in `withheld`:
 //! the volume ids, the protectors' key ids (also the backed-up key's), the PC's serial number, the
 //! linked Microsoft accounts (their mail domains too) and local account names, the work account's
 //! user and a merely registered work account's organisation, and the profile folder's name in a
 //! folder a volume is mounted in. Refs stand in for
-//! the ids (`v1`, `k1`: handed out in order within one answer, never made from the value, F11).
+//! the ids (`v1`, `k1`: handed out in order within one answer, never made from the value).
 //!
 //! The family's shared plumbing does the rest (`cli_core`: the command table below is what the
 //! parser takes and what `help` says, the envelope, `--out` checked before any work, the panic
@@ -181,7 +181,7 @@ pub static APP: core::App = core::App {
 
 /// BitLocker's metadata calls, and nothing else: the companion's whole view of BitLocker's
 /// records. There is no method here that reads a key or changes protection, so no code reached
-/// through this trait can (F9).
+/// through this trait can.
 pub trait Meta {
     /// Every encryptable volume: (`\\?\Volume{…}\`, "C:" or "").
     fn volumes(&self) -> Result<Vec<(String, String)>, u32>;
@@ -289,7 +289,7 @@ pub fn read_meta(m: &dyn Meta, system: &str) -> Result<Vec<VolumeInfo>, u32> {
             Err(e) => fail(what::PROTECTORS, e, &mut v),
         }
         // Only the Windows volume has a suspend count, and only a fully encrypted one whose
-        // protection is off and that is not waiting for activation (the window's rule, R-KEY-5).
+        // protection is off and that is not waiting for activation (the window's rule).
         if v.os && v.protection == Some(0) && v.conversion == Some(1) && !v.waiting() {
             match m.suspend_count(&dev) {
                 Ok(c) => v.suspend_count = Some(c),
@@ -509,7 +509,7 @@ pub fn pick(s: &str) -> Option<Pick> {
 }
 
 /// A parsed line as VibeKey's own: each volume argument judged by its text before anything is
-/// read (F13: it only ever picks from the list).
+/// read (it only ever picks from the list).
 pub fn line(p: &core::Parsed) -> Result<Line, Usage> {
     if p.name() == SUSPEND.name || p.name() == RESUME.name {
         return Ok(Line { volumes: Vec::new(), private: p.flag("--private"), limit: LIMIT as usize });
@@ -770,7 +770,7 @@ fn hex(code: u32) -> String {
 }
 
 /// Refs handed out in order of first sight within one answer (`v1`, `k1`): never made from the
-/// value they stand for (F11).
+/// value they stand for.
 struct Refs {
     prefix: &'static str,
     seen: Vec<String>,
@@ -951,7 +951,7 @@ fn status(l: &Line, s: &Services) -> Outcome<J> {
         _ => &[],
     };
     let all = rows(&volumes, infos);
-    // Volume arguments pick from this list only, by its own text (F13).
+    // Volume arguments pick from this list only, by its own text.
     let mut chosen: Vec<&Row> = Vec::new();
     let mut missing: Vec<&str> = Vec::new();
     for (typed, pk) in &l.volumes {
@@ -1102,14 +1102,14 @@ fn status(l: &Line, s: &Services) -> Outcome<J> {
     Outcome::ok(result)
 }
 
-/// `suspend` / `resume` (LOOSEN row 1, Q5): only with a token that is elevated for sure (else
+/// `suspend` / `resume`: only with a token that is elevated for sure (else
 /// `needs_admin`, and the change is never asked for); the window's helper's own function
 /// (`fve::suspend` / `fve::resume`: BitLocker's own fresh read first, the Windows volume only, a
 /// suspend only with a recovery password protector and for one restart), then the Windows volume
 /// read again as `status` reads it. One step, no plan file: nothing on this route rests on a file
 /// (a suspend is undone by `resume` or by the next restart; a resume makes the PC safer), and a
 /// killed command leaves only BitLocker's own state, which `status` reads and either command can
-/// change (F22).
+/// change.
 fn switch(l: &Line, s: &Services, c: Change) -> Outcome<J> {
     use crate::fve::Refusal;
     if s.elevated != Some(true) {
@@ -1162,14 +1162,14 @@ fn switch(l: &Line, s: &Services, c: Change) -> Outcome<J> {
 /// `--private` their mail domains, addresses and account names, each list cut at `--limit`, with
 /// the accounts' own `more`), the work account and the domain. Also whether a registered work
 /// account's organisation was left out (keys are never backed up to a registered one, so it is
-/// beside the point without `--private`, KEY-N-3).
+/// beside the point without `--private`).
 fn accounts_part(a: &Accounts, l: &Line) -> (J, bool) {
     let microsoft = match &a.linked {
         Ok(v) => {
             let mut m = obj! { "read" => true, "count" => v.len() };
             let mut more = false;
             if l.private {
-                // A mail domain of one's own is close to the address itself (KEY-N-4).
+                // A mail domain of one's own is close to the address itself.
                 let mut domains: Vec<String> = v.iter().filter_map(|x| crate::accounts::email_domain(&x.email)).map(str::to_ascii_lowercase).collect();
                 domains.sort();
                 domains.dedup();
@@ -1219,8 +1219,8 @@ fn accounts_part(a: &Accounts, l: &Line) -> (J, bool) {
 const MASK: &str = "\u{2022}\u{2022}\u{2022}";
 
 /// A mount point as given without `--private`: the profile folder's name in `X:\Users\<name>\...`
-/// masked (F10: the account's name; VibePort's rule), Windows' shared profiles kept. True beside it
-/// when something was masked (KEY-N-8).
+/// masked (the account's name; VibePort's rule), Windows' shared profiles kept. True beside it
+/// when something was masked.
 fn shown_mount(p: &str, private: bool) -> (String, bool) {
     let b = p.as_bytes();
     let under = b.len() > 9 && b[0].is_ascii_alphabetic() && p.get(1..9).is_some_and(|x| x.eq_ignore_ascii_case(":\\Users\\"));

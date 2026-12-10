@@ -1,4 +1,4 @@
-//! The printable recovery card (SPEC section 4): a self-contained HTML page, A4 portrait, black
+//! The printable recovery card: a self-contained HTML page, A4 portrait, black
 //! on white, inline CSS, no script, nothing loaded from anywhere. One card (about A6, a dashed
 //! cut line) per recovery password, then what the key is, when the PC asks for it, how to type
 //! it, where else it is kept, and the technician's details (never a second copy of a password).

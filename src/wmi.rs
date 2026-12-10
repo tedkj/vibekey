@@ -7,11 +7,11 @@
 //! The recovery password comes back as a BSTR inside the method's out-parameters object. It is
 //! read straight into a `Secret`, and the BSTR's units are zeroed before `VariantClear` frees
 //! them. The out-parameters object keeps a copy of its own inside WMI, which VibeKey cannot reach;
-//! it is released at once and the helper exits right after sending (DECISIONS.md).
+//! it is released at once and the helper exits right after sending.
 //!
 //! Only `Bitlocker` and its `Fve` calls leave this file: `Wmi`, `Var` and `Arg` are private, so
 //! no other code (the command line's above all) can call a WMI method by a name of its own making
-//! (review KEY-N-1; tests/pe.rs `wmi_calls_by_name_stay_inside_wmi_rs`).
+//! (tests/pe.rs `wmi_calls_by_name_stay_inside_wmi_rs`).
 
 use crate::com::{Bstr, Com, Obj, bstr_units};
 use crate::secret::Secret;

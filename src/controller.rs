@@ -136,7 +136,7 @@ impl Services {
     /// `net::fetch_release_list`, and is the only place that names it.
     pub fn system(mode: Mode, fetch: Fetcher<str, Fetched>) -> Services {
         // The exe's identity as this process started from it, taken now, before an install
-        // could replace it, and handed to every check (FED3, RVD7).
+        // could replace it, and handed to every check.
         let started = crate::trust::exe_identity();
         Services {
             copy: Box::new(|t| crate::host::copy_text(t).is_ok()),
@@ -186,7 +186,7 @@ impl Services {
 /// How often the window looks whether a running check has its answer.
 const CHECK_POLL_MS: u64 = 50;
 
-/// `fetch` on a thread of its own, waited for at most `deadline` (FETCH_DEADLINE, review RAB-3):
+/// `fetch` on a thread of its own, waited for at most `deadline` (FETCH_DEADLINE):
 /// past it the answer is `TimedOut`, whatever the site or a proxy is doing, and the thread is
 /// left to end by itself (the real fetcher's read loop stops at the same deadline, and WinHTTP's
 /// own timeouts bound each step); its late answer goes nowhere.
@@ -216,7 +216,7 @@ type JobStop = Mutex<Option<(Job, Arc<AtomicBool>)>>;
 
 /// What the power callback (it runs on a thread of Windows' own) wipes there and then as the PC
 /// goes to sleep or hibernation, before memory is written to the hiberfile: the held keys
-/// (KEY-8), and a key-read's passwords on their way (SOL-KEY-1, `wipe_reads`).
+/// and a key-read's passwords on their way (`wipe_reads`).
 struct SleepWipe {
     keys: std::sync::Weak<Mutex<Vec<HeldKey>>>,
     inbox: std::sync::Weak<Mutex<Vec<Msg>>>,
@@ -226,11 +226,11 @@ struct SleepWipe {
 
 static SLEEP_WIPE: Mutex<Option<SleepWipe>> = Mutex::new(None);
 
-/// A key-read's passwords outside the held keys go (SOL-KEY-1): a key-read still running is told
+/// A key-read's passwords outside the held keys go: a key-read still running is told
 /// to stop (the helper exchange ends and drops what it collected), and its answer, if it already
 /// waits in the inbox, is wiped in place (the step still ends there, with nothing). Called by the
 /// window as it forgets, and by the power callback on its own thread. True when there was a
-/// key-read to stop (RV-3): its step stays set until the window handles its answer, so an answer
+/// key-read to stop: its step stays set until the window handles its answer, so an answer
 /// waiting in the inbox counts too.
 fn wipe_reads(inbox: &Mutex<Vec<Msg>>, job_stop: &JobStop) -> bool {
     let mut wiped = false;
@@ -259,7 +259,7 @@ pub fn going_to_sleep() {
             && wipe_reads(&i, &j)
             && let Some(f) = read_wiped
         {
-            // The drain posted before this may end that step before `slept` runs (RV-3).
+            // The drain posted before this may end that step before `slept` runs.
             f.store(true, Ordering::SeqCst);
         }
     }
@@ -343,7 +343,7 @@ fn prefs_writer(store: Store<Prefs>, pending: Arc<AtomicUsize>) -> Sender<()> {
 /// At exit (and in tests): let the prefs writer take every change waiting (at most `limit`), then
 /// write what is unwritten onto the file as it is now, on a thread of its own, waited for at most
 /// `limit` too: a prefs file on a share that stopped answering never holds the window's thread
-/// for good (VibePing PING-8, review X15CON-4). When either wait gives up, the store is stopped
+/// for good. When either wait gives up, the store is stopped
 /// (`Store::stop`): after this returns, the only write that can still land is one already inside
 /// `write_atomic` at that moment (whole or not at all; the folder made if missing, so a caller
 /// that removes the folder waits for it first with `Store::settle`). Every later flush writes
@@ -428,7 +428,7 @@ struct State {
     infos: Vec<VolumeInfo>,
     /// The recovery-password protector ids of the last key-read, per volume (ids only, never a
     /// password): kept after the keys are forgotten, so "the backed-up key is an older one" is
-    /// still said (FEC5). None before any Read keys.
+    /// still said. None before any Read keys.
     recovery_ids: Option<HashMap<String, Vec<String>>>,
     held: bool,
     hold_seq: u64,
@@ -442,7 +442,7 @@ struct State {
     /// The keys were forgotten as the PC went to sleep: said when it is back.
     slept: bool,
     /// The running key-read was voided: the keys were forgotten while it ran, so its answer is
-    /// dropped whole when it comes (SOL-KEY-1).
+    /// dropped whole when it comes.
     read_void: bool,
     // ---- the window ----
     /// The selected row's volume id.
@@ -476,14 +476,14 @@ pub struct App {
     /// The recovery passwords read, while held. Shared with the card writer's worker.
     keys: Arc<Mutex<Vec<HeldKey>>>,
     /// The running admin step's own stop flag: set when the window closes, and for a key-read
-    /// when the keys are forgotten (SOL-KEY-1). Shared with the power callback.
+    /// when the keys are forgotten. Shared with the power callback.
     job_stop: Arc<JobStop>,
     /// The power callback wiped a key-read (stopped it, or its answer waiting): `slept` says so
-    /// on wake even when the window drained that answer first (RV-3).
+    /// on wake even when the window drained that answer first.
     read_wiped: Arc<AtomicBool>,
     tick: Timer,
     /// The shown key's text (protector id, digits), built once when it is shown and handed to
-    /// every render while it stays shown; dropped when it hides (KEY-6: a fresh copy per
+    /// every render while it stays shown; dropped when it hides (a fresh copy per
     /// second's render would leave a freed heap block with the digits each time).
     shown_text: RefCell<Option<(String, SharedString)>>,
     /// The window said that the keys' memory went without its guard (once per run).
@@ -810,7 +810,7 @@ impl App {
         let installed = !self.svc.mode.portable();
         std::thread::spawn(move || {
             let local = inspect(&installed);
-            // The exe updated or replaced under this one while it ran: nothing to compare (FED3).
+            // The exe updated or replaced under this one while it ran: nothing to compare.
             let rows = if local.replaced {
                 crate::check::replaced_rows(&release, &local)
             } else {
@@ -941,7 +941,7 @@ impl App {
         self.tell_unguarded();
     }
 
-    /// Once per run: a key's memory could not be pinned or left out of crash reports (KEY-9).
+    /// Once per run: a key's memory could not be pinned or left out of crash reports.
     fn tell_unguarded(&self) {
         if crate::secret::unguarded() && !self.told_unguarded.replace(true) {
             self.toast("Windows did not let VibeKey keep the keys out of the page file or crash reports (its memory limits ran out). The keys are still forgotten on time.", ToastKind::Error, None);
@@ -1028,8 +1028,8 @@ impl App {
         }
     }
 
-    /// The Suspend dialog's text, and whether it offers Suspend (R-KEY-2). The helper refuses a
-    /// Windows volume without a recovery password (KEY-10); once its protectors were read (keys
+    /// The Suspend dialog's text, and whether it offers Suspend. The helper refuses a
+    /// Windows volume without a recovery password; once its protectors were read (keys
     /// held: `infos` goes with them), the dialog says so up front and offers nothing; otherwise
     /// it says the check comes after the prompt. A protector list or type that failed to read
     /// counts as not known.
@@ -1079,7 +1079,7 @@ impl App {
             *lock(&self.job_stop) = None;
             if std::mem::take(&mut st.read_void) {
                 // The keys were forgotten while it ran: nothing of it is shown or held, and any
-                // password in it is wiped as it drops here (SOL-KEY-1).
+                // password in it is wiped as it drops here.
                 drop(st);
                 drop(outcome);
                 self.render();
@@ -1092,7 +1092,7 @@ impl App {
             Job::Resume => "Resume",
         };
         // A Suspend or Resume that ended without its answer may still have changed BitLocker (the
-        // helper can end right after the change): the row is read again (review X15CON-15).
+        // helper can end right after the change): the row is read again.
         let maybe_changed = job != Job::Read && matches!(outcome, Outcome::Gone | Outcome::Failed(_));
         match outcome {
             Outcome::Declined => self.toast("Not done: administrator rights were declined.", ToastKind::Info, None),
@@ -1112,7 +1112,7 @@ impl App {
                         i.device = i.device.to_ascii_lowercase();
                     }
                     // Only volumes whose ids were really read (no protector list or type that
-                    // failed): a volume missing here is never called "older" (RVC5).
+                    // failed): a volume missing here is never called "older".
                     st.recovery_ids = Some(st.infos.iter().filter(|i| !i.failures.iter().any(|f| f.what == what::PROTECTORS || f.what == what::TYPE)).map(|i| (i.device.clone(), i.recovery_ids().map(str::to_string).collect())).collect());
                     if let Some(e) = events {
                         st.events = e;
@@ -1208,13 +1208,13 @@ impl App {
     pub fn slept(&self) {
         self.forget_for(Why::Sleep);
         // The power callback wiped a key-read, maybe drained already with nothing: still said
-        // on wake (RV-3).
+        // on wake.
         if self.read_wiped.swap(false, Ordering::SeqCst) {
             self.st.borrow_mut().slept = true;
         }
     }
 
-    /// The shown key's text goes, zeroed rather than just freed (R-KEY-1: a freed block keeps
+    /// The shown key's text goes, zeroed rather than just freed (a freed block keeps
     /// its bytes, and the hiberfile is memory on disk). Called by the render that hides the key,
     /// after it replaced the rows: that drops the window's row instances (their copies with
     /// them) there and then, so the reference left is ours to zero. Every path that stops
@@ -1244,7 +1244,7 @@ impl App {
         *lock(&SLEEP_WIPE) = Some(SleepWipe { keys: Arc::downgrade(&self.keys), inbox: Arc::downgrade(&self.inbox), job_stop: Arc::downgrade(&self.job_stop), read_wiped: Arc::downgrade(&self.read_wiped) });
     }
 
-    /// Forgetting voids a key-read still running (SOL-KEY-1): its answer is dropped whole when it
+    /// Forgetting voids a key-read still running: its answer is dropped whole when it
     /// comes, its passwords on the way are wiped now (`wipe_reads`). True when one was running.
     fn void_read(&self) -> bool {
         {
@@ -1261,7 +1261,7 @@ impl App {
     fn forget_for(&self, why: Why) {
         lock(&self.keys).clear();
         // Not for the 10 minutes running out: a Read keys still running then was started afresh
-        // (to get another 10 minutes), and its answer starts its own hold (RV-4).
+        // (to get another 10 minutes), and its answer starts its own hold.
         let voided = why != Why::Timed && self.void_read();
         {
             let mut st = self.st.borrow_mut();
@@ -1362,7 +1362,7 @@ impl App {
                 // Where the shell says nothing (Windows Sandbox answers no value for any volume,
                 // encrypted or not), what key-read found stands in.
                 // WMI's "waiting" (a protector list read and empty) wins over the shell's
-                // "suspended" (value 5), should the shell ever say 5 for it (R-KEY-4: unseen).
+                // "suspended" (value 5), should the shell ever say 5 for it (unseen).
                 let shell = bl::merged(&v.shell, st.infos.iter().find(|i| i.device == v.id));
                 Entry { id: v.id.clone(), name: v.name(), letter: v.letter(), size: v.size, fs: v.fs.clone(), removable: v.removable(), media: v.media, system: v.system, shell }
             })
@@ -1476,9 +1476,9 @@ impl App {
     }
 
     fn evidence(&self, st: &State, e: &Entry) -> Evidence {
-        // From the last Read keys, whether the keys are still held or not (FEC5); None for a
+        // From the last Read keys, whether the keys are still held or not; None for a
         // volume whose ids that read did not get (not in it, or its protectors not read), so
-        // nothing is called older there (RVC5).
+        // nothing is called older there.
         let current: Option<Vec<String>> = st.recovery_ids.as_ref().and_then(|m| m.get(&e.id).cloned());
         let known = if st.refreshing && st.read_at.is_none() { Known::Pending } else { st.events_known };
         backup::evidence(&st.events, known, &e.id, e.letter.as_deref(), current.as_deref())

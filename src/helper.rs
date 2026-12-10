@@ -1,4 +1,4 @@
-//! The admin steps, in a short-lived helper (the VibeLink pattern; SPEC section 7). The app
+//! The admin steps, in a short-lived helper (the VibeLink pattern). The app
 //! never runs elevated. It creates a named pipe first (`\\.\pipe\vibekey-<128-bit random>`, one
 //! instance, first instance only, remote clients rejected, a DACL for the current user's SID
 //! and elevated Administrators: an administrator's password typed at the prompt runs the helper
@@ -618,7 +618,7 @@ mod sys {
         }
     }
 
-    /// The path the helper is started from: this exe's final path (VibeLink R-LINK-1: the
+    /// The path the helper is started from: this exe's final path (as in VibeLink: the
     /// elevated session has its own drive letters).
     pub fn launch_path() -> Option<Vec<u16>> {
         own_exe().map(|p| launch_path_of(&p))
@@ -912,7 +912,7 @@ mod sys {
 
     /// `run` with the relaunch and the connect wait handed in (tests). The wait starts when the
     /// relaunch returns: the UAC prompt has been answered and the helper started, so a prompt
-    /// left open for minutes does not use it up (KEY-4).
+    /// left open for minutes does not use it up.
     pub fn run_with(job: Job, flags: u8, stop: &AtomicBool, connect_wait: Duration, relaunch: &dyn Fn(&str) -> Result<HANDLE, u32>) -> Outcome {
         let server = match create() {
             Ok(s) => s,

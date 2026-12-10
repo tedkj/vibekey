@@ -1,6 +1,6 @@
 //! The card on disk: written whole or not at all where the user picked, its identity and SHA-256
 //! kept (in memory only, never in prefs or a state file), and deleted on request only while both
-//! still match (SPEC section 4). Also the Save dialog's warnings: the folder is on a volume the
+//! still match. Also the Save dialog's warnings: the folder is on a volume the
 //! card unlocks, or inside a OneDrive folder.
 //!
 //! The digits go from each `Secret` straight into the file and into a SHA-256 whose working
@@ -46,7 +46,7 @@ impl Sha256 {
         Some(Sha256 { alg, hash, _state: state })
     }
 
-    /// Add `b`; an error if CNG refused it (the hash is then worthless: FA13).
+    /// Add `b`; an error if CNG refused it (the hash is then worthless).
     pub fn update(&mut self, b: &[u8]) -> std::io::Result<()> {
         use windows_sys::Win32::Security::Cryptography::BCryptHashData;
         let n = u32::try_from(b.len()).map_err(|_| std::io::Error::other("too much to hash at once"))?;
@@ -54,7 +54,7 @@ impl Sha256 {
         nt(unsafe { BCryptHashData(self.hash, b.as_ptr(), n, 0) })
     }
 
-    /// The digest; an error if CNG refused to finish it (FA13).
+    /// The digest; an error if CNG refused to finish it.
     pub fn finish(self) -> std::io::Result<[u8; 32]> {
         use windows_sys::Win32::Security::Cryptography::BCryptFinishHash;
         let mut out = [0u8; 32];
@@ -90,7 +90,7 @@ pub struct Saved {
 }
 
 /// Rename the open file `h` to `to` (replacing a file there) through the handle itself, so the
-/// identity read through the same handle afterwards is the renamed file's (KEY-2).
+/// identity read through the same handle afterwards is the renamed file's.
 fn rename_open(h: windows_sys::Win32::Foundation::HANDLE, to: &Path) -> std::io::Result<()> {
     use windows_sys::Win32::Storage::FileSystem::{FILE_RENAME_INFO, FileRenameInfo, SetFileInformationByHandle};
     let name = crate::host::wide_path(&std::path::absolute(to)?);
@@ -169,7 +169,7 @@ fn write_with(path: &Path, segs: &[Seg], keys: &[&Secret], volumes: Vec<String>,
             }
         }
         // The hash is finished before the rename: a card at `path` always has a true hash, so
-        // `delete` can take it later (FA13).
+        // `delete` can take it later.
         let hash = sha.finish()?;
         file.sync_all()?;
         use std::os::windows::io::AsRawHandle;
@@ -177,7 +177,7 @@ fn write_with(path: &Path, segs: &[Seg], keys: &[&Secret], volumes: Vec<String>,
         let usable = |id: Option<FileIdent>| id.filter(|id| crate::helper::same_id(*id, *id));
         // A file system that gives no identity (all zeros: some WebDAV and cloud mounts) is
         // refused before the rename, so an older card at `path` is never replaced by a file
-        // that could not be deleted as ours (R-KEY-3). The identity kept is read after it.
+        // that could not be deleted as ours. The identity kept is read after it.
         if usable(id_of(h)).is_none() {
             return Err(std::io::Error::other("this folder gives files no identity Windows can read, so VibeKey could not delete the card again later. A file already there was left as it was"));
         }
@@ -304,7 +304,7 @@ pub fn delete(s: &Saved) -> Result<(), Refused> {
     }
     // Zero it where it lies, then delete it through the same handle. A failed seek or write
     // leaves the file in place with an error: never zeros after its end and a delete that
-    // looks like a wipe (FA13).
+    // looks like a wipe.
     {
         use std::os::windows::io::FromRawHandle;
         // SAFETY: borrows our open handle as a File for its checked seek and writes; ManuallyDrop
@@ -325,7 +325,7 @@ pub fn delete(s: &Saved) -> Result<(), Refused> {
 }
 
 /// Overwrite the first `len` bytes of `f` with zeros from its start, every seek and write
-/// checked (FA13).
+/// checked.
 fn zero_over<F: std::io::Write + std::io::Seek>(f: &mut F, len: u64) -> std::io::Result<()> {
     f.seek(std::io::SeekFrom::Start(0))?;
     let zeros = [0u8; 4096];
@@ -372,7 +372,7 @@ fn subkeys(hk: windows_sys::Win32::System::Registry::HKEY) -> Vec<Vec<u16>> {
 }
 
 /// The OneDrive folders under an open `Accounts` key: each account's `UserFolder`, and the
-/// SharePoint and Teams libraries it syncs, which live outside that folder (KEY-5): the value
+/// SharePoint and Teams libraries it syncs, which live outside that folder: the value
 /// names under `<account>\Tenants\<tenant>` are their local folders.
 fn onedrive_folders_in(accounts: windows_sys::Win32::System::Registry::HKEY) -> Vec<PathBuf> {
     use windows_sys::Win32::System::Registry::*;

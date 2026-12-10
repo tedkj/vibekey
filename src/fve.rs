@@ -188,7 +188,7 @@ pub fn read_all(fve: &dyn Fve, system: &str, volume: &mut dyn FnMut(VolumeInfo) 
         }
         // Only the Windows volume has a suspend count (a data volume answers FVE_E_NOT_OS_VOLUME,
         // seen in Windows Sandbox); only a fully encrypted one can be suspended, and one waiting
-        // for activation (no protectors) is not suspended: it is not asked (R-KEY-5).
+        // for activation (no protectors) is not suspended: it is not asked.
         if v.os && v.protection == Some(0) && v.conversion == Some(1) && !v.waiting() {
             match fve.suspend_count(&dev) {
                 Ok(c) => v.suspend_count = Some(c),
@@ -249,7 +249,7 @@ pub struct After {
 /// them. The window's helper reaches them through any `Fve` (`impl Switch for dyn Fve`); the
 /// command line in a shell the person already elevated reaches them through `wmi::Bitlocker`
 /// directly (`impl Switch for crate::wmi::Bitlocker`, static calls), so the companion's exe links
-/// the two protection calls but never `Fve`'s vtable with its key read (F9, tests/pe.rs).
+/// the two protection calls but never `Fve`'s vtable with its key read (tests/pe.rs).
 pub trait Switch {
     fn volumes(&self) -> Result<Vec<(String, String)>, u32>;
     fn conversion(&self, dev: &str) -> Result<(u32, u32, u32), u32>;
@@ -308,7 +308,7 @@ fn after<S: Switch + ?Sized>(fve: &S, dev: &str) -> After {
 }
 
 /// key-suspend: `DisableKeyProtectors(1)` on the Windows volume, only when its own fresh read
-/// says it is encrypted with protection on, and it has a recovery password protector (KEY-10).
+/// says it is encrypted with protection on, and it has a recovery password protector.
 pub fn suspend<S: Switch + ?Sized>(fve: &S, system: &str) -> Result<After, Refusal> {
     let dev = system_device(fve, system)?;
     let (conv, _, _) = fve.conversion(&dev).map_err(Refusal::Read)?;

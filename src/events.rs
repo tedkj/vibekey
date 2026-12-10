@@ -1,6 +1,6 @@
 //! Evidence of a key backup: the `Microsoft-Windows-BitLocker/BitLocker Management` event log.
 //! The ids and their data fields were read from the BitLocker-API provider's own manifest on
-//! Ted's box (`Get-WinEvent -ListProvider Microsoft-Windows-BitLocker-API`, DECISIONS.md):
+//! Ted's box (`Get-WinEvent -ListProvider Microsoft-Windows-BitLocker-API`):
 //!
 //! | id | meaning | data |
 //! |---|---|---|
@@ -143,7 +143,7 @@ fn data(xml: &str) -> Vec<(String, String)> {
             continue;
         }
         let Some(end) = rest.find("</Data>") else { break };
-        // A `</Data>` before the open tag's `>`: no element, skipped, never sliced (IN-VibeKey-1).
+        // A `</Data>` before the open tag's `>`: no element, skipped, never sliced.
         let Some(inner) = rest.get(gt + 1..end) else {
             rest = &rest[end + 7..];
             continue;
