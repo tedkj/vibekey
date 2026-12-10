@@ -110,7 +110,7 @@ A real run (not elevated), trimmed where it says `...`:
 > VibeKey-cli.exe status C:
 {
   "app": "vibekey",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "contract": 2,
   "elevated": false,
   "command": "status",
@@ -162,7 +162,7 @@ It never opens a window, a dialog or a UAC prompt, never changes the window's se
 nothing, reads none of VibeKey's files and sends nothing over the network: everything it reads is
 Windows' own local records. `VibeKey.exe` itself still takes no options of the command line's.
 
-The command line's shared plumbing (`cli_guard` and `cli_core`) is the `vibeware-cli` library,
+The command line's shared plumbing (`cli_guard` and `cli_core`) is the [`vibeware-cli`](https://github.com/tedkj/vibeware-cli) library,
 the same for every VibeWare app. Not every app uses every part of it.
 
 ## Download
@@ -175,7 +175,7 @@ certificate is new, so Windows SmartScreen may still warn until it has built up 
 can also compare the installer's SHA-256 with the one on the release page:
 
 ```powershell
-Get-FileHash .\VibeKey_0.2.3_x64-setup.exe
+Get-FileHash .\VibeKey_0.2.4_x64-setup.exe
 ```
 
 Builds are not reproducible yet. The hash and the signature show that your download is the
