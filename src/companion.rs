@@ -435,7 +435,10 @@ pub fn folders() -> Vec<PathBuf> {
         p = crate::host::Paths { config: home.join("config"), local_data: home.join("local") };
     }
     let mut own = vec![p.config, p.local_data];
-    if let Some(dir) = std::env::current_exe().ok().as_deref().and_then(Path::parent) {
+    // Beside the exe's final path, as the window decides it (a junction or a subst drive to its
+    // folder resolved).
+    let exe = crate::portable::final_path(&std::env::current_exe().unwrap_or_default());
+    if let Some(dir) = exe.parent() {
         let q = crate::portable::paths(dir);
         own.extend([q.config, q.local_data]);
     }
