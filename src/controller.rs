@@ -91,8 +91,9 @@ pub enum Opening {
     Card(PathBuf),
 }
 
-/// Save As: the name offered in, the path picked (or None) out.
-pub type SaveDialog = Box<dyn Fn(&str) -> Option<PathBuf>>;
+/// Save As: the name offered and the owner window in, the path picked (or None) out. Called on a
+/// worker, never on the window's thread.
+pub type SaveDialog = Arc<dyn Fn(&str, isize) -> Option<PathBuf> + Send + Sync>;
 
 /// What the controller needs from the outside world; the tests hand it fakes.
 pub struct Services {
@@ -161,7 +162,7 @@ impl Services {
                     }
                 });
             }),
-            save_dialog: Box::new(crate::host::save_dialog),
+            save_dialog: Arc::new(crate::host::save_dialog),
             system: Arc::new(Real),
             now: Box::new(crate::host::now_unix),
             utc_offset: Arc::new(crate::host::utc_offset),
@@ -413,6 +414,7 @@ struct HeldKey {
 enum Msg {
     Read { seq: u64, volumes: Result<Vec<Volume>, String>, accounts: Accounts, events: Result<Vec<BackupEvent>, ReadError>, pc: (String, SystemInfo) },
     Job { seq: u64, job: Job, outcome: Outcome },
+    Chosen { seq: u64, path: Option<PathBuf> },
     Checked { seq: u64, path: PathBuf, warnings: Warnings },
     Saved { seq: u64, result: Result<Saved, String> },
     Deleted { path: PathBuf, result: Result<(), cardfile::Refused> },
@@ -502,6 +504,8 @@ pub struct App {
     /// Card writes and deletes started on a worker and not done yet: the window's close waits
     /// for them (`CARD_FINISH` at most), so a write is never cut off with the key in its temp file.
     card_work: Arc<AtomicUsize>,
+    /// Save As is open (on its worker): a second click does not open another.
+    choosing: Cell<bool>,
     toasts: Rc<VecModel<ToastItem>>,
     rows: Rc<VecModel<VolumeRow>>,
     pairs: Rc<VecModel<DetailPair>>,
@@ -588,6 +592,7 @@ impl App {
             prefs_tx,
             prefs_pending,
             card_work: Arc::new(AtomicUsize::new(0)),
+            choosing: Cell::new(false),
             toasts: Rc::new(VecModel::default()),
             rows: Rc::new(VecModel::default()),
             pairs: Rc::new(VecModel::default()),
@@ -909,6 +914,12 @@ impl App {
     /// Run `work` off the UI thread; its message comes back to `handle` (tests: at once, or
     /// held until `release`).
     fn bg(&self, work: impl FnOnce() -> Msg + Send + 'static) {
+        self.bg_on(Some(512 * 1024), work);
+    }
+
+    /// `bg` on a worker with `stack` bytes of stack (None: Rust's default, for Save As, whose
+    /// folder views run the shell's extensions on its thread).
+    fn bg_on(&self, stack: Option<usize>, work: impl FnOnce() -> Msg + Send + 'static) {
         if self.svc.manual {
             if self.svc.hold.get() {
                 self.held_jobs.borrow_mut().push(Box::new(work));
@@ -919,7 +930,11 @@ impl App {
             return;
         }
         let inbox = self.inbox.clone();
-        let _ = std::thread::Builder::new().name("worker".into()).stack_size(512 * 1024).spawn(move || {
+        let mut b = std::thread::Builder::new().name("worker".into());
+        if let Some(n) = stack {
+            b = b.stack_size(n);
+        }
+        let _ = b.spawn(move || {
             let m = work();
             lock(&inbox).push(m);
             let _ = slint::invoke_from_event_loop(|| {
@@ -982,6 +997,7 @@ impl App {
         match m {
             Msg::Read { seq, volumes, accounts, events, pc } => self.read_done(seq, volumes, accounts, events, pc),
             Msg::Job { seq, job, outcome } => self.job_done(seq, job, outcome),
+            Msg::Chosen { seq, path } => self.save_chosen(seq, path),
             Msg::Checked { seq, path, warnings } => self.save_checked(seq, path, warnings),
             Msg::Saved { seq, result } => self.save_done(seq, result),
             Msg::Deleted { path, result } => self.delete_done(path, result),
@@ -1940,14 +1956,32 @@ impl App {
         self.render();
     }
 
-    /// Save As (the system's dialog, modal), then the folder's warnings on a worker.
+    /// Save As (the system's dialog, modal to the window) on a worker, so the window's timers
+    /// (the shown key's hide, the keys' wipe) and the sleep wipe go on while it is open; then the
+    /// folder's warnings on a worker.
     fn save_choose(&self) {
-        let name = {
+        if self.choosing.get() {
+            return;
+        }
+        let (name, seq) = {
             let st = self.st.borrow();
             let pc = st.pc.as_ref().map(|p| p.0.clone()).unwrap_or_default();
-            card::file_name(&pc)
+            (card::file_name(&pc), st.save.seq)
         };
-        let Some(path) = (self.svc.save_dialog)(&name) else { return };
+        self.choosing.set(true);
+        let dialog = self.svc.save_dialog.clone();
+        let owner = (self.svc.hwnd)();
+        self.bg_on(None, move || Msg::Chosen { seq, path: dialog(&name, owner) });
+    }
+
+    /// Save As answered. A path picked after the Save card dialog closed (the keys forgotten
+    /// meanwhile) is dropped.
+    fn save_chosen(&self, seq: u64, path: Option<PathBuf>) {
+        self.choosing.set(false);
+        let Some(path) = path else { return };
+        if seq != self.st.borrow().save.seq {
+            return;
+        }
         self.check_folder(path);
     }
 

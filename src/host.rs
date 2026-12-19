@@ -141,10 +141,14 @@ pub fn save_start() -> Option<PathBuf> {
     known_folder(&FOLDERID_Documents).filter(|d| d.is_dir()).or_else(|| known_folder(&FOLDERID_Desktop).filter(|d| d.is_dir()))
 }
 
-/// The system's Save As dialog (modal to the active window) for the card. The name as Windows
-/// has it, never round-tripped through a lossy string. Its own overwrite prompt.
-pub fn save_dialog(default_name: &str) -> Option<PathBuf> {
+/// The system's Save As dialog for the card, modal to `owner` (the window, taken on its own
+/// thread). It runs on a worker of its own, so the window's timers (the shown key's hide, the
+/// keys' wipe) go on while it is open. The name as Windows has it, never round-tripped through a
+/// lossy string. Its own overwrite prompt.
+pub fn save_dialog(default_name: &str, owner: isize) -> Option<PathBuf> {
     use windows_sys::Win32::UI::Controls::Dialogs::{GetSaveFileNameW, OFN_EXPLORER, OFN_NOCHANGEDIR, OFN_OVERWRITEPROMPT, OFN_PATHMUSTEXIST, OPENFILENAMEW};
+    // The dialog hosts the shell's folder views: COM, single-threaded, on this thread.
+    let _com = crate::com::Com::sta();
     let filter: Vec<u16> = "Web page for printing (*.html)\0*.html\0\0".encode_utf16().collect();
     let mut file = vec![0u16; 1024];
     for (i, c) in default_name.encode_utf16().take(1000).enumerate() {
@@ -155,7 +159,7 @@ pub fn save_dialog(default_name: &str) -> Option<PathBuf> {
     // SAFETY: an all-zero OPENFILENAMEW is a valid start.
     let mut ofn: OPENFILENAMEW = unsafe { std::mem::zeroed() };
     ofn.lStructSize = std::mem::size_of::<OPENFILENAMEW>() as u32;
-    ofn.hwndOwner = active_window() as *mut _;
+    ofn.hwndOwner = owner as *mut _;
     ofn.lpstrFilter = filter.as_ptr();
     ofn.nFilterIndex = 1;
     ofn.lpstrFile = file.as_mut_ptr();
