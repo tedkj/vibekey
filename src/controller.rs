@@ -457,6 +457,10 @@ struct State {
     events_known: Known,
     pc: Option<(String, SystemInfo)>,
     read_at: Option<i64>,
+    /// The `run_seq` of the last volume read that succeeded, and the `run_seq` when key-read's
+    /// answer came: a volume read started after that answer lists every volume there is.
+    volumes_run: u64,
+    keys_run: u64,
     // ---- admin steps ----
     job_seq: u64,
     job: Option<Job>,
@@ -1039,6 +1043,7 @@ impl App {
                 Ok(v) => {
                     st.volumes = v;
                     st.volumes_error = None;
+                    st.volumes_run = seq;
                 }
                 Err(e) => st.volumes_error = Some(crate::text::clean(&e)),
             }
@@ -1172,6 +1177,7 @@ impl App {
                     let held: Vec<HeldKey> = passwords.into_iter().filter_map(|k| volumes.get(k.volume).map(|v| HeldKey { volume: v.device.to_ascii_lowercase(), id: k.id, secret: k.secret })).collect();
                     *lock(&self.keys) = held;
                     st.infos = volumes;
+                    st.keys_run = st.run_seq;
                     for i in st.infos.iter_mut() {
                         i.device = i.device.to_ascii_lowercase();
                     }
@@ -1447,11 +1453,19 @@ impl App {
                 Entry { id: v.id.clone(), name: v.name(), letter: v.letter(), size: v.size, fs: v.fs.clone(), removable: v.removable(), media: v.media, system: v.system, shell }
             })
             .collect();
+        // A volume read that succeeded and started after key-read answered lists every volume
+        // (those without a drive letter too): a volume key-read saw that it does not list was
+        // removed (a pulled stick), and is not shown as present. A later read that fails does
+        // not bring it back.
+        let listed_since = st.volumes_run > st.keys_run;
         for i in &st.infos {
             if out.iter().any(|e| e.id == i.device) {
                 continue;
             }
             let shown = st.volumes.iter().find(|v| v.id == i.device);
+            if shown.is_none() && listed_since {
+                continue;
+            }
             out.push(Entry {
                 id: i.device.clone(),
                 name: shown.map(Volume::name).unwrap_or_else(|| if i.letter.is_empty() { "No drive letter".into() } else { i.letter.clone() }),
