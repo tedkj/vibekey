@@ -46,6 +46,8 @@ them to the page file. VibeKey zeroes that string when the key is hidden.
   prompt.
 - It keeps only the theme, in `%APPDATA%\com.tedkj.vibekey`. Started from a USB stick (or with a
   file named `portable` beside the exe) it keeps that beside the exe instead, in `VibeKey-data`.
+  A copy on the drive that holds Windows or your AppData folder is never taken for a stick: only
+  a file named portable makes it portable.
 - It changes nothing on the disks except when you press Suspend or Resume.
 
 ## What it connects to
