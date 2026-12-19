@@ -568,6 +568,17 @@ fn shown_text(k: &Secret) -> Option<crate::secret::Locked> {
     Some(l)
 }
 
+/// The card's path as saved: Save As keeps a name typed with an extension of its own ("key.htm",
+/// "key.txt"), and only an .html file is opened for printing, so ".html" is added to it.
+fn html_path(p: PathBuf) -> PathBuf {
+    if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("html")) {
+        return p;
+    }
+    let mut s = p.into_os_string();
+    s.push(".html");
+    PathBuf::from(s)
+}
+
 /// "9:59".
 fn mmss(s: u32) -> String {
     format!("{}:{:02}", s / 60, s % 60)
@@ -2020,7 +2031,7 @@ impl App {
         if seq != self.st.borrow().save.seq {
             return;
         }
-        self.check_folder(path);
+        self.check_folder(html_path(path));
     }
 
     fn check_folder(&self, path: PathBuf) {
