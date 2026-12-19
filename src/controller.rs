@@ -368,6 +368,40 @@ fn finish_prefs_of(store: &Store<Prefs>, pending: &AtomicUsize, limit: Duration)
     }
 }
 
+/// How long the window's close waits for a card write or delete still under way.
+const CARD_FINISH: Duration = Duration::from_secs(10);
+
+/// At exit: wait until no card write or delete is under way (at most `limit`), so the process
+/// does not end between the temp file's making and its rename, leaving the key in it. True when
+/// none is left.
+fn wait_card_work(pending: &AtomicUsize, limit: Duration) -> bool {
+    let start = Instant::now();
+    while pending.load(Ordering::SeqCst) > 0 {
+        if start.elapsed() >= limit {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    true
+}
+
+/// Counts one card write or delete as under way until it is dropped (on the worker, when the
+/// work is done, a panic included).
+struct CardWork(Arc<AtomicUsize>);
+
+impl CardWork {
+    fn start(pending: &Arc<AtomicUsize>) -> CardWork {
+        pending.fetch_add(1, Ordering::SeqCst);
+        CardWork(pending.clone())
+    }
+}
+
+impl Drop for CardWork {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 /// A held recovery password: its volume, its protector, the digits.
 struct HeldKey {
     volume: String,
@@ -465,6 +499,9 @@ pub struct App {
     /// Changes queued on the store whose wake the prefs thread has not handled yet (written, or
     /// found unwritable, by its flush).
     prefs_pending: Arc<AtomicUsize>,
+    /// Card writes and deletes started on a worker and not done yet: the window's close waits
+    /// for them (`CARD_FINISH` at most), so a write is never cut off with the key in its temp file.
+    card_work: Arc<AtomicUsize>,
     toasts: Rc<VecModel<ToastItem>>,
     rows: Rc<VecModel<VolumeRow>>,
     pairs: Rc<VecModel<DetailPair>>,
@@ -550,6 +587,7 @@ impl App {
             st: RefCell::new(State { prefs, events_known: Known::Pending, ..State::default() }),
             prefs_tx,
             prefs_pending,
+            card_work: Arc::new(AtomicUsize::new(0)),
             toasts: Rc::new(VecModel::default()),
             rows: Rc::new(VecModel::default()),
             pairs: Rc::new(VecModel::default()),
@@ -673,9 +711,10 @@ impl App {
     }
 
     /// At exit (and in tests): a running admin step is told to end (a key-read voided), the keys
-    /// are wiped (a shown key's text zeroed), then the prefs writer's last changes go onto the
-    /// file, two seconds at most for each wait; when one gives up nothing more is written
-    /// (`finish_prefs_of`).
+    /// are wiped (a shown key's text zeroed), a card write or delete under way is waited for
+    /// (`CARD_FINISH` at most; its worker holds its own copies of the keys), then the prefs
+    /// writer's last changes go onto the file, two seconds at most for each wait; when one gives
+    /// up nothing more is written (`finish_prefs_of`).
     pub fn finish_prefs(&self) {
         if let Some((_, stop)) = lock(&self.job_stop).as_ref() {
             stop.store(true, Ordering::SeqCst);
@@ -686,6 +725,10 @@ impl App {
         if self.shown_text.borrow().is_some() {
             self.st.borrow_mut().shown = None;
             self.render();
+        }
+        // The tests' held work runs only on this thread, so there is nothing to wait for there.
+        if !self.svc.manual {
+            wait_card_work(&self.card_work, CARD_FINISH);
         }
         finish_prefs_of(&self.store, &self.prefs_pending, PREFS_FINISH);
     }
@@ -892,6 +935,11 @@ impl App {
     /// Tests: the work held back so far.
     pub fn held(&self) -> usize {
         self.held_jobs.borrow().len()
+    }
+
+    /// Tests: card writes and deletes under way (the window's close waits for them).
+    pub fn card_work(&self) -> usize {
+        self.card_work.load(Ordering::SeqCst)
     }
 
     /// Tests: let the held work answer, in the order it was started.
@@ -1993,7 +2041,9 @@ impl App {
             let held = lock(&self.keys);
             order.iter().map(|id| held.iter().find(|k| &k.id == id).and_then(|k| k.secret.copy_locked())).collect()
         };
+        let work = CardWork::start(&self.card_work);
         self.bg(move || {
+            let _work = work;
             let segs = card::render(&input);
             let result = match &copies {
                 Some(s) => cardfile::write(&path, &segs, &s.iter().collect::<Vec<_>>(), vols).map_err(|e| e.to_string()),
@@ -2058,7 +2108,11 @@ impl App {
         let saved = self.st.borrow().cards.iter().find(|c| c.path == path).cloned();
         let Some(saved) = saved else { return };
         let p = path.to_path_buf();
-        self.bg(move || Msg::Deleted { path: p, result: cardfile::delete(&saved) });
+        let work = CardWork::start(&self.card_work);
+        self.bg(move || {
+            let _work = work;
+            Msg::Deleted { path: p, result: cardfile::delete(&saved) }
+        });
     }
 
     fn delete_done(&self, path: PathBuf, result: Result<(), cardfile::Refused>) {
