@@ -161,8 +161,9 @@ pub fn writable(dir: &Path) -> bool {
     }
 }
 
-/// The mode for an exe at `exe`. A `VibeKey-data` beside it that is a link makes the copy
-/// read-only, so nothing is read or written through it.
+/// The mode for an exe at `exe`. A `VibeKey-data` beside it that is a link, or that has a link
+/// as its `config` or `local`, makes the copy read-only, so nothing is read or written through
+/// it. Checked here, at start, only.
 pub fn detect(exe: &Path) -> Mode {
     let Some(dir) = exe.parent().map(Path::to_path_buf) else { return Mode::Installed };
     if !(has_marker(&dir) || on_removable(exe)) {
@@ -180,13 +181,14 @@ pub fn paths(dir: &Path) -> crate::host::Paths {
     crate::host::Paths { config: data.join("config"), local_data: data.join("local") }
 }
 
-/// Whether `<dir>\VibeKey-data` is a link (a junction or a symbolic link). Anyone holding the
-/// stick could plant one to send the settings into another folder, so the window then keeps
-/// them in memory instead.
+/// Whether `<dir>\VibeKey-data`, or `config` or `local` right under it, is a link (a junction
+/// or a symbolic link). Anyone holding the stick could plant one to send the settings into
+/// another folder, so the window then keeps them in memory instead.
 pub fn data_root_is_link(dir: &Path) -> bool {
     use std::os::windows::fs::MetadataExt;
     const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
-    std::fs::symlink_metadata(dir.join(DATA)).is_ok_and(|m| m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0)
+    let data = dir.join(DATA);
+    [data.clone(), data.join("config"), data.join("local")].iter().any(|p| std::fs::symlink_metadata(p).is_ok_and(|m| m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0))
 }
 
 /// The exe's final path: a junction, symbolic link or subst drive on the way resolved (the
