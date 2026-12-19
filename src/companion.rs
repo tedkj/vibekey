@@ -4,8 +4,8 @@
 //! module is the companion's. Exactly one JSON document on stdout and an exit
 //! code; no window, dialog, tray, elevation, release-list check or prefs write, and no network.
 //!
-//! One command does work, `status`: is each volume encrypted, and is its recovery key backed up,
-//! and where. It reads what the window reads without administrator rights (the volumes and the
+//! Three commands do work. `status` reads: is each volume encrypted, and is its recovery key
+//! backed up, and where. It reads what the window reads without administrator rights (the volumes and the
 //! shell's BitLocker state, `volumes::read`; the BitLocker Management events, `events::read`; the
 //! accounts and the joins, `accounts::read`; the PC's name and its firmware's maker, model and
 //! serial), and it always tries BitLocker's own records (WMI) for the metadata the window's Read

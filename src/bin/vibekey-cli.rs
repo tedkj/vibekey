@@ -1,6 +1,9 @@
 // VibeKey-cli.exe: VibeKey's command line for scripts and AI agents, a console program beside the
-// window's exe. It says whether each volume is encrypted and where its recovery key is backed up,
-// and prints one JSON document (src/companion.rs). It never opens a window and never reads a key.
+// window's exe. It says whether each volume is encrypted and where its recovery key is backed up
+// (`status`), and in a shell that is already elevated it suspends BitLocker on the Windows volume
+// for one restart or resumes it (`suspend`, `resume`); it prints one JSON document
+// (src/companion.rs). It never opens a window, never asks for administrator rights and never
+// reads a key.
 
 fn main() {
     // DLL hardening, first of all, as in the window's exe: every DLL loaded from
