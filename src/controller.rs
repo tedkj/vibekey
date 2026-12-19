@@ -1213,8 +1213,13 @@ impl App {
                     st.shown = None;
                 }
                 self.arm_hold();
-                let keys = if n == 1 { "1 recovery key".to_string() } else { format!("{n} recovery keys") };
-                self.toast(&format!("Read: {keys}. Held for 10 minutes in locked memory, then forgotten; never on the clipboard or in a file but the card you save."), ToastKind::Ok, None);
+                let text = match n {
+                    // Nothing held: what was read (the protectors, the states) stays as long.
+                    0 => "Read: no recovery key was read. The protectors are shown for 10 minutes, then forgotten.".to_string(),
+                    1 => "Read: 1 recovery key. Held for 10 minutes in locked memory, then forgotten; never on the clipboard or in a file but the card you save.".to_string(),
+                    _ => format!("Read: {n} recovery keys. Held for 10 minutes in locked memory, then forgotten; never on the clipboard or in a file but the card you save."),
+                };
+                self.toast(&text, ToastKind::Ok, None);
             }
             Outcome::Changed { protection, suspend_count } => {
                 {
@@ -1734,7 +1739,7 @@ impl App {
             }
         }
         ui.set_status_left(s(left.join(" · ")));
-        ui.set_status_right(s(if st.held { format!("Keys held for {}", mmss(st.held_left)) } else { String::new() }));
+        ui.set_status_right(s(if st.held && has_keys { format!("Keys held for {}", mmss(st.held_left)) } else { String::new() }));
         // ---- the Save card dialog ----
         let sv = &st.save;
         ui.set_save_options(ModelRc::new(VecModel::from(sv.options.iter().map(|o| s(&o.0)).collect::<Vec<_>>())));
