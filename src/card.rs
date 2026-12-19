@@ -143,7 +143,8 @@ pub fn render(i: &Input) -> Vec<Seg> {
         }
         seen.push(&c.volume_id);
         let lead = if i.cards.len() > 1 { format!("{}: ", h(&c.volume, 60)) } else { String::new() };
-        s.push_str(&format!("<p>{lead}{}</p>", where_text(&c.evidence, c.tenant.as_deref(), c.domain.as_deref(), i.utc_offset)));
+        let on_cards: Vec<&str> = i.cards.iter().filter(|o| o.volume_id == c.volume_id).map(|o| o.key_id.as_str()).collect();
+        s.push_str(&format!("<p>{lead}{}</p>", where_text(&c.evidence, c.tenant.as_deref(), c.domain.as_deref(), i.utc_offset, &on_cards)));
     }
     if !i.linked.is_empty() {
         s.push_str(&format!("<p>{}</p>", fill(ct::LINKED, &[("list", &h(&crate::accounts::linked_text(&i.linked), 400))])));
@@ -175,8 +176,11 @@ pub fn render(i: &Input) -> Vec<Seg> {
     out
 }
 
-/// The "where else" sentence of one volume.
-fn where_text(ev: &Evidence, tenant: Option<&str>, domain: Option<&str>, off: i64) -> String {
+/// The "where else" sentence of one volume, whose keys on this page are `on_cards`. When the
+/// backup is of a current key and the page holds another key of the volume (or not that one),
+/// it says which key was backed up, so a card for a key that never was does not read as backed
+/// up.
+fn where_text(ev: &Evidence, tenant: Option<&str>, domain: Option<&str>, off: i64, on_cards: &[&str]) -> String {
     if ev.known != Known::Read {
         return ct::NO_BACKUP_KNOWN.to_string();
     }
@@ -191,6 +195,14 @@ fn where_text(ev: &Evidence, tenant: Option<&str>, domain: Option<&str>, off: i6
             if b.older {
                 t.push(' ');
                 t.push_str(ct::OLDER);
+            } else if b.protector.is_empty() {
+                if on_cards.len() > 1 {
+                    t.push(' ');
+                    t.push_str(ct::BACKED_WHICH_UNKNOWN);
+                }
+            } else if on_cards.len() > 1 || !on_cards.iter().any(|k| k.eq_ignore_ascii_case(&b.protector)) {
+                t.push(' ');
+                t.push_str(&fill(ct::BACKED_WHICH, &[("id8", &format!("<b>{}</b>", html(&crate::bitlocker::key_id_parts(&b.protector).0)))]));
             }
             t
         }
