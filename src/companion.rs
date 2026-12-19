@@ -144,7 +144,7 @@ const SUSPEND: Cmd = Cmd {
 
 const RESUME: Cmd = Cmd {
     name: "resume",
-    purpose: "Turn BitLocker's protection on the Windows volume back on now, as VibeKey's Resume now does. Only in a shell that is already elevated (it never asks for administrator rights), only the Windows volume, and only when BitLocker's own fresh read says it is encrypted and suspended (device encryption still waiting to be finished is not suspended: nothing to resume).",
+    purpose: "Turn BitLocker's protection on the Windows volume back on now, as VibeKey's Resume now does. Only in a shell that is already elevated (it never asks for administrator rights), only the Windows volume, and only when BitLocker's own fresh read says its protection is off on an encrypted disk with key protectors (device encryption still waiting to be finished has none: nothing to resume). On a disk still being encrypted or decrypted, BitLocker keeps protection off while it converts, and after.status says so.",
     options: &[core::private("Also give the personal data the volume row leaves out by default (as status --private). Never a recovery password: nothing gives that.")],
     examples: &["resume", "resume --out resume.json"],
     result: SWITCH_RESULT,
@@ -1157,10 +1157,16 @@ fn switch(l: &Line, s: &Services, c: Change) -> Outcome<J> {
     });
     let withheld = again.result.as_ref().and_then(|r| r.get("withheld")).cloned().unwrap_or(J::Arr(Vec::new()));
     // ProtectionStatus as read right after the change (`fve::After`), of status_values: the volume
-    // was fully encrypted with protectors (the engine's own check before it), so 0 is suspended.
+    // had protectors (the engine's own check before it), so 0 is suspended on a fully encrypted
+    // one and, as status says, off until done on one still converting (resume lets that through).
     let after_status = after.protection.map(|p| match p {
         1 => "on",
-        0 => "suspended",
+        0 => match after.conversion {
+            1 => "suspended",
+            2 | 4 => "off_until_encrypted",
+            3 | 5 => "off_decrypting",
+            _ => "off",
+        },
         2 => "locked",
         _ => "unknown",
     });

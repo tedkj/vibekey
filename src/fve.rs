@@ -243,6 +243,9 @@ pub enum Refusal {
 pub struct After {
     pub protection: Option<u32>,
     pub suspend_count: Option<u32>,
+    /// The conversion status read just before the change: protection off is "suspended" only on
+    /// a fully encrypted volume (while it converts, BitLocker keeps protection off until done).
+    pub conversion: u32,
 }
 
 /// The calls a suspend or a resume makes (`suspend`, `resume`), and no other: no key read is among
@@ -301,10 +304,10 @@ fn system_device<S: Switch + ?Sized>(fve: &S, system: &str) -> Result<String, Re
     list.into_iter().find(|(_, l)| !l.is_empty() && l.eq_ignore_ascii_case(system)).map(|(d, _)| d).ok_or(Refusal::NoSystemVolume)
 }
 
-fn after<S: Switch + ?Sized>(fve: &S, dev: &str) -> After {
+fn after<S: Switch + ?Sized>(fve: &S, dev: &str, conversion: u32) -> After {
     let protection = fve.protection(dev).ok();
     let suspend_count = if protection == Some(0) { fve.suspend_count(dev).ok() } else { None };
-    After { protection, suspend_count }
+    After { protection, suspend_count, conversion }
 }
 
 /// key-suspend: `DisableKeyProtectors(1)` on the Windows volume, only when its own fresh read
@@ -320,12 +323,14 @@ pub fn suspend<S: Switch + ?Sized>(fve: &S, system: &str) -> Result<After, Refus
         return Err(Refusal::NoRecoveryPassword);
     }
     fve.disable(&dev, 1).map_err(Refusal::Refused)?;
-    Ok(after(fve, &dev))
+    Ok(after(fve, &dev, conv))
 }
 
 /// key-resume: `EnableKeyProtectors` on the Windows volume, only when it is encrypted and its
 /// protection is off (suspended). A volume with no key protectors at all is waiting for
-/// activation (a clear key), not suspended: nothing to resume.
+/// activation (a clear key), not suspended: nothing to resume. One still converting is let
+/// through (its protectors may have been turned off while it encrypts); `After::conversion` keeps
+/// its answer from being called suspended.
 pub fn resume<S: Switch + ?Sized>(fve: &S, system: &str) -> Result<After, Refusal> {
     let dev = system_device(fve, system)?;
     let (conv, _, _) = fve.conversion(&dev).map_err(Refusal::Read)?;
@@ -333,5 +338,5 @@ pub fn resume<S: Switch + ?Sized>(fve: &S, system: &str) -> Result<After, Refusa
         return Err(Refusal::NotSuspended);
     }
     fve.enable(&dev).map_err(Refusal::Refused)?;
-    Ok(after(fve, &dev))
+    Ok(after(fve, &dev, conv))
 }

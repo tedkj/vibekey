@@ -109,8 +109,9 @@ impl Fve for Fake {
         if let Some(e) = self.refuse_change {
             return Err(e);
         }
+        // BitLocker keeps protection off while the volume converts (seen in Windows Sandbox).
         for v in self.vols.borrow_mut().iter_mut().filter(|v| v.dev == dev) {
-            v.protection = 1;
+            v.protection = u32::from(matches!(v.conversion, Ok((1, _, _))));
             v.suspend = 0;
         }
         Ok(())
