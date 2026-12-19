@@ -84,6 +84,13 @@ pub fn replaced(started: Option<(u32, u64)>, before: Option<(u32, u64)>, after: 
     known.windows(2).any(|w| w[0] != w[1])
 }
 
+/// The exe at `exe` is now another file than the one this process started from (`started`, as
+/// `exe_identity` took it): an update landed while it ran. Read twice, as at start; unknown is
+/// not swapped.
+pub fn swapped(started: Option<(u32, u64)>, exe: &Path) -> bool {
+    replaced(started, steady_identity(identity(exe), identity(exe)), None)
+}
+
 /// A file's SHA-256, read in 64 KiB pieces.
 pub fn sha256_file(path: &Path) -> Hash {
     use std::io::Read;

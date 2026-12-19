@@ -1220,6 +1220,10 @@ pub fn gone_text(code: Option<u32>) -> String {
     }
 }
 
+/// Why an admin step is not started after VibeKey was updated while its window was open (the
+/// helper would be the new exe, which does not work for this older window).
+pub const UPDATED: &str = "VibeKey was updated while this window was open, so nothing was read or changed. Close VibeKey and start it again";
+
 /// The helper Windows started connected, but its exe could not be checked through the handle
 /// the launch gave back.
 pub fn unchecked_helper() -> String {

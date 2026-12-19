@@ -55,8 +55,10 @@ pub trait System: Send + Sync {
     fn volume_of(&self, folder: &Path) -> Option<String>;
 }
 
-/// This PC.
-pub struct Real;
+/// This PC. `started`: the exe's identity as this process started from it.
+pub struct Real {
+    started: Option<(u32, u64)>,
+}
 
 impl System for Real {
     fn volumes(&self) -> Result<Vec<Volume>, String> {
@@ -69,6 +71,12 @@ impl System for Real {
         crate::events::read()
     }
     fn job(&self, job: Job, flags: u8, hwnd: isize, stop: &AtomicBool) -> Outcome {
+        // An update while the window was open put a new exe at its path: the helper would be
+        // that exe, which refuses to work for this older window after the prompt. Said first,
+        // with no prompt.
+        if crate::trust::swapped(self.started, &crate::trust::own_exe()) {
+            return Outcome::NeverConnected(crate::helper::UPDATED.into());
+        }
         crate::helper::run(job, flags, hwnd, stop)
     }
     fn pc(&self) -> (String, SystemInfo) {
@@ -163,7 +171,7 @@ impl Services {
                 });
             }),
             save_dialog: Arc::new(crate::host::save_dialog),
-            system: Arc::new(Real),
+            system: Arc::new(Real { started }),
             now: Box::new(crate::host::now_unix),
             utc_offset: Arc::new(crate::host::utc_offset),
             hwnd: Box::new(crate::host::active_window),
