@@ -1192,7 +1192,17 @@ impl App {
                 self.toast(&format!("Read: {keys}. Held for 10 minutes in locked memory, then forgotten; never on the clipboard or in a file but the card you save."), ToastKind::Ok, None);
             }
             Outcome::Changed { protection, suspend_count } => {
-                self.st.borrow_mut().changed = Some((protection, suspend_count));
+                {
+                    let mut st = self.st.borrow_mut();
+                    st.changed = Some((protection, suspend_count));
+                    // What Read keys held for the Windows volume is older than this answer: the
+                    // detail, Copy report and (where the shell says nothing) the row take the answer.
+                    if let Some(i) = st.infos.iter_mut().find(|i| i.os) {
+                        i.protection = protection;
+                        i.suspend_count = suspend_count;
+                        i.failures.retain(|f| f.what != what::PROTECTION && f.what != what::SUSPEND);
+                    }
+                }
                 let text = match (job, protection) {
                     (Job::Suspend, Some(0)) => bl::suspend_words(suspend_count) + ". Do the BIOS update or the hardware change, then restart.",
                     (Job::Resume, Some(1)) => "Protection is on again.".into(),
@@ -1205,6 +1215,12 @@ impl App {
             }
         }
         if maybe_changed {
+            // The protection Read keys held may no longer be true: it reads "Not read" until read again.
+            if let Some(i) = self.st.borrow_mut().infos.iter_mut().find(|i| i.os) {
+                i.protection = None;
+                i.suspend_count = None;
+                i.failures.retain(|f| f.what != what::PROTECTION && f.what != what::SUSPEND);
+            }
             self.refresh();
         }
         self.render();
