@@ -179,7 +179,8 @@ pub fn protector_words(kind: Option<u32>) -> String {
     match kind {
         Some(0) => "Unknown protector".into(),
         Some(1) => "TPM".into(),
-        Some(2) => "Startup key (USB)".into(),
+        // Type 2 is also a data drive's automatic unlock key, and a key saved as a .BEK file.
+        Some(2) => "External key (startup key, key file or automatic unlock)".into(),
         Some(3) => "Recovery password (48 digits)".into(),
         Some(4) => "TPM and PIN".into(),
         Some(5) => "TPM and startup key".into(),

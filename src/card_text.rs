@@ -49,7 +49,8 @@ pub const MADE_WITH: &str = "Made with VibeKey {version}.";
 pub fn protector(kind: Option<u32>) -> &'static str {
     match kind {
         Some(1) => "TPM",
-        Some(2) => "Startup key (USB)",
+        // Type 2 is also a data drive's automatic unlock key, and a key saved as a .BEK file.
+        Some(2) => "External key (startup key, key file or automatic unlock)",
         Some(3) => "Recovery password (48 digits)",
         Some(4) => "TPM and PIN",
         Some(5) => "TPM and startup key",
