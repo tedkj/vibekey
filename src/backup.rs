@@ -119,6 +119,7 @@ pub fn short(ev: &Evidence, tenant: Option<&str>, domain: Option<&str>, date: &d
         (Known::Read, Some(b)) => format!("Key backed up to: {} ({}).", dest_words(b.dest, tenant, domain), date(b.time)),
         (Known::Read, None) => "Key backed up to: no backup Windows can show.".into(),
         (Known::Pending, _) => "Key backup: checking…".into(),
-        _ => "Key backup: unknown without administrator rights.".into(),
+        (Known::Failed, _) => "Key backup: unknown (the BitLocker events could not be read).".into(),
+        (Known::Refused, _) => "Key backup: unknown without administrator rights.".into(),
     }
 }
