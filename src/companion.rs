@@ -104,7 +104,7 @@ const STATUS: Cmd = Cmd {
         core::private("Also give the personal data the answer leaves out by default (withheld names them): the volume ids, the profile folder's name in a folder a volume is mounted in, the protectors' key ids, the backed-up key's id, the PC's serial number, the linked Microsoft accounts' mail domains, addresses and local account names, the work account's user, and the organisation of a work account that is only registered. Never a recovery password: nothing gives that."),
     ],
     examples: &["status", "status C:", "status C: D: --private", "status --limit 4 --out key-status.json"],
-    result: "summary (the Windows volume's state, or the first listed volume's, and its backup in plain words; no label, account or organisation name), pc { name, maker, model, serial (with --private) }, bitlocker_available (false: Windows shows no BitLocker state for any disk, or BitLocker's records are not on this Windows), volumes [ { ref (v1, v2...: this answer's name for the volume), id (with --private: \\\\?\\Volume{...}\\), mounts (C:\\, or a folder it is mounted in; without --private the profile folder's name in one is masked: X:\\Users\\•••\\...), letter (C:, or null), label (\"\" for none), file_system (null with no disk in it), size_bytes, removable, system (the volume Windows runs from), media (a disk is in the drive), state (of state_values: the shell's word for it, or BitLocker's own when the shell says nothing), state_reason (only when the shell was not asked: of state_reason_values; profile_off_pc: this user's local app data folder is not a folder on this PC), encrypted, protection_state (of protection_state_values: read; needs_admin: this token may not read BitLocker's records, unknown, not missing; not_listed: BitLocker's records do not list the volume; no_bitlocker; unreadable with protection_code; no_answer), protection (null unless read: { status (of status_values), conversion (of conversion_values), percent, used_space_only, lock (of lock_values), method (of method_values), method_code, hardware (the drive's own name for hardware encryption, or null), suspend_count (restarts left while suspended; 0 until resumed by hand; null when not suspended or not read), protectors [ { key_ref (k1, k2...), key_id (with --private), type (of type_values), type_code } ], recovery_password (true when one of the protectors is a recovery password; null when the protectors could not be read), failures [ { what (of what_values), code, code_hex } ] (each read BitLocker refused) }), backup (null for a volume not encrypted: { evidence (of evidence_values: read; needs_admin: the events need administrator rights to read, unknown, never \"no backup\"; unreadable), destination (of destination_values, the newest successful backup; null: none Windows can show), at, key_ref and key_id (with --private) of the key backed up, older_key (true: the key backed up is no longer among the volume's recovery passwords; null unless the protectors were read), failed_after { destination, at, code } (a failed backup newer than the last success, or null) }) } ], volumes_total, more (the volume list was cut at --limit), hidden_volumes (volumes with no drive letter or folder, such as recovery partitions, not listed, as in the window), accounts { microsoft { read, count (local accounts linked to a Microsoft account), domains [ mail domains such as outlook.com ] and domains_total, linked [ { email, account } ] and linked_total (these four with --private), more (one of those lists was cut at --limit), detail (why it could not be read) }, work { join (of join_values), tenant (the organisation's name; for a work account that is only registered, with --private), user (with --private), code (when unknown) }, domain { join, name, detail } }, recovery_page (the page that lists a Microsoft account's keys, when a listed volume is encrypted and an account here is linked to one; else null), withheld [ the fields left out without --private ]. Times are local RFC 3339 with the offset; code is an HRESULT as a number, code_hex the same in hex.",
+    result: "summary (the Windows volume's state, or the first listed volume's, and its backup in plain words; no label, account or organisation name), pc { name, maker, model, serial (with --private) }, bitlocker_available (false: Windows shows no BitLocker state for any disk, or BitLocker's records are not on this Windows), volumes [ { ref (v1, v2...: this answer's name for the volume), id (with --private: \\\\?\\Volume{...}\\), mounts (C:\\, or a folder it is mounted in; without --private the profile folder's name in one is masked: X:\\Users\\•••\\...), letter (C:, or null), label (\"\" for none), file_system (null with no disk in it), size_bytes, removable, system (the volume Windows runs from), media (a disk is in the drive), state (of state_values: the shell's word for it, or BitLocker's own when the shell says nothing), state_reason (only when the shell was not asked: of state_reason_values; profile_off_pc: this user's local app data folder is not a folder on this PC), encrypted (null when the state could not be read: unknown or no_state), protection_state (of protection_state_values: read; needs_admin: this token may not read BitLocker's records, unknown, not missing; not_listed: BitLocker's records do not list the volume; no_bitlocker; unreadable with protection_code; no_answer), protection (null unless read: { status (of status_values), conversion (of conversion_values), percent, used_space_only, lock (of lock_values), method (of method_values), method_code, hardware (the drive's own name for hardware encryption, or null), suspend_count (restarts left while suspended; 0 until resumed by hand; null when not suspended or not read), protectors [ { key_ref (k1, k2...), key_id (with --private), type (of type_values), type_code } ], recovery_password (true when one of the protectors is a recovery password; null when the protectors could not be read), failures [ { what (of what_values), code, code_hex } ] (each read BitLocker refused) }), backup (null for a volume not encrypted: { evidence (of evidence_values: read; needs_admin: the events need administrator rights to read, unknown, never \"no backup\"; unreadable), destination (of destination_values, the newest successful backup; null: none Windows can show), at, key_ref and key_id (with --private) of the key backed up, older_key (true: the key backed up is no longer among the volume's recovery passwords; null unless the protectors were read), failed_after { destination, at, code } (a failed backup newer than the last success, or null) }) } ], volumes_total, more (the volume list was cut at --limit), hidden_volumes (volumes with no drive letter or folder, such as recovery partitions, not listed, as in the window), accounts { microsoft { read, count (local accounts linked to a Microsoft account), domains [ mail domains such as outlook.com ] and domains_total, linked [ { email, account } ] and linked_total (these four with --private), more (one of those lists was cut at --limit), detail (why it could not be read) }, work { join (of join_values), tenant (the organisation's name; for a work account that is only registered, with --private), user (with --private), code (when unknown) }, domain { join, name, detail } }, recovery_page (the page that lists a Microsoft account's keys, when a listed volume is encrypted and an account here is linked to one; else null), withheld [ the fields left out without --private ]. Times are local RFC 3339 with the offset; code is an HRESULT as a number, code_hex the same in hex.",
     notes: &[
         "Not elevated, protection_state is needs_admin for every volume and the command still succeeds (exit 0): Windows lets only an elevated token read BitLocker's records. From an elevated shell the same command reads them (it never elevates itself). The backup events may also need administrator rights on some PCs (backup.evidence needs_admin).",
         "Before suspending BitLocker for a firmware update, the answer to look at is the Windows volume's protection.recovery_password (true: a recovery password exists) and backup (where it was backed up, and older_key). The command never shows the password.",
@@ -680,6 +680,17 @@ fn encrypted(r: &Row) -> bool {
     r.shell.encrypted() || r.info.is_some_and(|i| crate::bitlocker::wmi_state(i).encrypted())
 }
 
+/// `encrypted` as the row says it: None (null) when its state word is `unknown` or `no_state`
+/// and BitLocker's records give no state of their own for it, so a state that could not be read
+/// is never said to be "not encrypted".
+fn encrypted_known(r: &Row, state: &str) -> Option<bool> {
+    if encrypted(r) && r.media {
+        return Some(true);
+    }
+    let said = |s: Shell| !matches!(s, Shell::None | Shell::Empty | Shell::Unknown(_) | Shell::Unreadable(_));
+    if matches!(state, "unknown" | "no_state") && !r.info.is_some_and(|i| said(crate::bitlocker::wmi_state(i))) { None } else { Some(false) }
+}
+
 fn conversion_word(c: u32) -> &'static str {
     match c {
         0 => "fully_decrypted",
@@ -894,16 +905,18 @@ fn phrase(state: &str) -> &'static str {
     }
 }
 
-fn summary(listed: usize, encrypted_n: usize, no_bl: bool, focus: Option<&Said>) -> String {
+fn summary(listed: usize, encrypted_n: usize, unknown_n: usize, no_bl: bool, focus: Option<&Said>) -> String {
     let mut out = Vec::new();
     if no_bl {
         out.push("Windows shows no BitLocker state for any disk: this Windows cannot encrypt.".to_string());
     }
-    out.push(match (listed, encrypted_n) {
-        (0, _) => "No volume to show.".to_string(),
-        (1, 1) => "1 volume, encrypted.".to_string(),
-        (1, _) => "1 volume, not encrypted.".to_string(),
-        (n, e) => format!("{n} volumes, {e} of them encrypted."),
+    out.push(match (listed, encrypted_n, unknown_n) {
+        (0, _, _) => "No volume to show.".to_string(),
+        (1, 1, _) => "1 volume, encrypted.".to_string(),
+        (1, _, 1) => "1 volume; whether it is encrypted could not be read.".to_string(),
+        (1, _, _) => "1 volume, not encrypted.".to_string(),
+        (n, e, 0) => format!("{n} volumes, {e} of them encrypted."),
+        (n, e, u) => format!("{n} volumes, {e} of them encrypted; for {u} of them that could not be read."),
     });
     let Some(f) = focus else { return out.join(" ") };
     let name = match (f.letter, f.system) {
@@ -1017,7 +1030,7 @@ fn status(l: &Line, s: &Services) -> Outcome<J> {
         if matches!(&r.shell, Shell::Unreadable(w) if w == PROFILE_OFF_PC) {
             v.set("state_reason", PROFILE_OFF_PC);
         }
-        v.set("encrypted", enc);
+        v.set("encrypted", encrypted_known(r, state));
         v.set("protection_state", pstate);
         if let Some(c) = pcode {
             v.set("protection_code", c);
@@ -1069,7 +1082,8 @@ fn status(l: &Line, s: &Services) -> Outcome<J> {
     }
     let focus = said.iter().find(|x| x.system).or(said.first());
     let encrypted_n = listed.iter().filter(|r| encrypted(r) && r.media).count();
-    let summary = summary(listed.len(), encrypted_n, no_bl, focus);
+    let unknown_n = listed.iter().filter(|r| encrypted_known(r, state_word(r, no_bl)).is_none()).count();
+    let summary = summary(listed.len(), encrypted_n, unknown_n, no_bl, focus);
     let hidden = volumes.iter().filter(|v| v.mounts.is_empty() && !all.iter().any(|r| r.id == v.id)).count();
     let any_encrypted = listed.iter().any(|r| encrypted(r) && r.media);
     let linked = accounts.linked.as_ref().ok().filter(|v| !v.is_empty());
