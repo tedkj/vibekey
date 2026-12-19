@@ -183,9 +183,13 @@ Builds are not reproducible yet. The hash and the signature show that your downl
 published file. They do not show that it was built from this source.
 
 There is a portable copy too, `VibeKey_<version>_x64-portable.zip`, on the same release page: the
-same two signed exes with a file named `portable` beside them, and no installer. Unzip it anywhere
-and start `VibeKey.exe`; it keeps what it saves in `VibeKey-data` next to the exe. Its SHA-256 is in
-`SHA256SUMS.txt` as well.
+same two signed exes with a file named `portable` beside them, and no installer. Unzip it into a
+folder only you can change, such as one inside your own user folder or on your own USB stick, and
+start `VibeKey.exe`; it keeps what it saves in `VibeKey-data` next to the exe. Why that folder:
+Read keys, Suspend and Resume start the exe there with administrator rights, so another account
+that can change files in the folder (as any account can in a new folder such as `C:\Tools`) could
+put its own program in place of `VibeKey.exe`. The installer refuses a folder outside your user
+folder for the same reason. The zip's SHA-256 is in `SHA256SUMS.txt` as well.
 
 The uninstaller removes both exes, the uninstaller itself, the licence files, the Start menu
 shortcut, the install folder when nothing else is left in it, and the uninstall entry in the

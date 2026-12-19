@@ -186,7 +186,8 @@ try {
 "{0}  {1:N0} bytes" -f $out, (Get-Item $out).Length
 
 # The portable copy: the same two exes (signed, with -Sign) with the licence, the notices and a file
-# named `portable`, zipped. Unzipped anywhere, VibeKey keeps what it saves in VibeKey-data beside the exe.
+# named `portable`, zipped. Unzipped, VibeKey keeps what it saves in VibeKey-data beside the exe; the
+# note in `portable` says to unzip it into a folder only the user can change, and why.
 $zip = "$bundle\VibeKey_${version}_x64-portable.zip"
 $stage = "$bundle\portable"
 if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
@@ -194,7 +195,7 @@ New-Item -ItemType Directory -Force $stage | Out-Null
 Copy-Item -LiteralPath $exe, $cli -Destination $stage
 Copy-Item -LiteralPath "$root\LICENSE" -Destination "$stage\LICENSE.txt"
 Copy-Item -LiteralPath $notices -Destination "$stage\THIRD-PARTY-NOTICES.txt"
-Set-Content -LiteralPath "$stage\portable" -Encoding ascii -Value "This file makes VibeKey portable: with it beside the exe, VibeKey keeps what it saves in the VibeKey-data folder next to the exe, not in your Windows profile. Delete this file to use the profile."
+Set-Content -LiteralPath "$stage\portable" -Encoding ascii -Value "This file makes VibeKey portable: with it beside the exe, VibeKey keeps what it saves in the VibeKey-data folder next to the exe, not in your Windows profile. Delete this file to use the profile. Keep this folder where only you can change it, such as inside your own user folder or on your own USB stick: VibeKey starts its exe from here with administrator rights, so another account that can change files here could put its own program in its place."
 if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip }
 Compress-Archive -Path "$stage\*" -DestinationPath $zip -CompressionLevel Optimal
 Remove-Item -LiteralPath $stage -Recurse -Force
