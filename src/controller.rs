@@ -479,6 +479,9 @@ struct State {
     /// still said. None before any Read keys.
     recovery_ids: Option<HashMap<String, Vec<String>>>,
     held: bool,
+    /// The last Read keys read no recovery key: its 10 minutes end without a word, as nothing
+    /// was held to forget.
+    held_none: bool,
     hold_seq: u64,
     held_left: u32,
     /// The shown key (protector id) and how long it has left.
@@ -1208,6 +1211,7 @@ impl App {
                         st.events_known = Known::Read;
                     }
                     st.held = true;
+                    st.held_none = n == 0;
                     st.hold_seq += 1;
                     st.held_left = HOLD_S;
                     st.shown = None;
@@ -1373,6 +1377,7 @@ impl App {
         // Not for the 10 minutes running out: a Read keys still running then was started afresh
         // (to get another 10 minutes), and its answer starts its own hold.
         let voided = why != Why::Timed && self.void_read();
+        let none;
         {
             let mut st = self.st.borrow_mut();
             if !st.held {
@@ -1388,7 +1393,10 @@ impl App {
             st.shown = None;
             st.show_seq += 1;
             st.held_left = 0;
-            st.slept = why == Why::Sleep;
+            // A read that found no recovery key held none: its end, by the clock or by sleep, is
+            // not called forgetting keys, unless a key-read on its way was dropped with it.
+            none = st.held_none && !voided;
+            st.slept = why == Why::Sleep && !none;
         }
         self.tick.stop();
         let save_was_open = self.ui().is_some_and(|ui| ui.get_save_open());
@@ -1396,6 +1404,7 @@ impl App {
             self.close_save();
         }
         let text = match (why, save_was_open) {
+            _ if none => None,
             (Why::Sleep, _) => None,
             (Why::Timed, true) => Some("The keys were forgotten (10 minutes passed), so the card was not saved. Read keys again to save it."),
             (Why::Timed, false) => Some("The keys were forgotten: 10 minutes passed."),
@@ -1638,7 +1647,8 @@ impl App {
         ui.set_refreshing(st.refreshing);
         ui.set_job_running(st.job.is_some());
         ui.set_has_keys(has_keys);
-        ui.set_held(st.held);
+        // Forget keys only while recovery keys are held: a read that found none holds nothing.
+        ui.set_held(st.held && has_keys);
         ui.set_portable(self.svc.mode.portable());
         ui.set_portable_tip(s(match &self.svc.mode {
             Mode::Installed => String::new(),
