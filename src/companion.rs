@@ -915,6 +915,8 @@ fn summary(listed: usize, encrypted_n: usize, unknown_n: usize, no_bl: bool, foc
         (1, 1, _) => "1 volume, encrypted.".to_string(),
         (1, _, 1) => "1 volume; whether it is encrypted could not be read.".to_string(),
         (1, _, _) => "1 volume, not encrypted.".to_string(),
+        // None could be read: no count of encrypted ones, which would read as "none encrypted".
+        (n, _, u) if u == n => format!("{n} volumes; whether they are encrypted could not be read."),
         (n, e, 0) => format!("{n} volumes, {e} of them encrypted."),
         (n, e, u) => format!("{n} volumes, {e} of them encrypted; for {u} of them that could not be read."),
     });
