@@ -319,8 +319,10 @@ pub fn suspend<S: Switch + ?Sized>(fve: &S, system: &str) -> Result<After, Refus
         return Err(Refusal::NotOn);
     }
     let ids = fve.protectors(&dev).map_err(Refusal::Read)?;
-    if !ids.iter().any(|id| fve.protector_type(&dev, id) == Ok(crate::bitlocker::RECOVERY_PASSWORD)) {
-        return Err(Refusal::NoRecoveryPassword);
+    let types: Vec<Result<u32, u32>> = ids.iter().map(|id| fve.protector_type(&dev, id)).collect();
+    if !types.contains(&Ok(crate::bitlocker::RECOVERY_PASSWORD)) {
+        // A type that failed to read may be the recovery password's: "none" only when all were read.
+        return Err(types.iter().find_map(|t| t.err()).map_or(Refusal::NoRecoveryPassword, Refusal::Read));
     }
     fve.disable(&dev, 1).map_err(Refusal::Refused)?;
     Ok(after(fve, &dev, conv))

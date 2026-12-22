@@ -51,6 +51,8 @@ pub struct Fake {
     pub refuse_change: Option<u32>,
     /// What `suspend_count` answers instead of the volume's count (a volume that cannot say).
     pub suspend_error: Option<u32>,
+    /// The protector whose type fails to read, with the code.
+    pub type_error: Option<(String, u32)>,
 }
 
 impl Fake {
@@ -86,6 +88,9 @@ impl Fve for Fake {
         Ok(self.v(dev)?.protectors.iter().map(|p| p.0.clone()).collect())
     }
     fn protector_type(&self, dev: &str, id: &str) -> Result<u32, u32> {
+        if let Some((_, code)) = self.type_error.as_ref().filter(|t| t.0 == id) {
+            return Err(*code);
+        }
         self.v(dev)?.protectors.iter().find(|p| p.0 == id).map(|p| p.1).ok_or(0x8031_0008)
     }
     fn password(&self, dev: &str, id: &str) -> Result<Secret, u32> {
