@@ -182,13 +182,12 @@ pub fn paths(dir: &Path) -> crate::host::Paths {
 }
 
 /// Whether `<dir>\VibeKey-data`, or `config` or `local` right under it, is a link (a junction
-/// or a symbolic link). Anyone holding the stick could plant one to send the settings into
-/// another folder, so the window then keeps them in memory instead.
+/// or a symbolic link; a folder OneDrive or another sync program has marked leads nowhere else
+/// and is none). Anyone holding the stick could plant one to send the settings into another
+/// folder, so the window then keeps them in memory instead.
 pub fn data_root_is_link(dir: &Path) -> bool {
-    use std::os::windows::fs::MetadataExt;
-    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
     let data = dir.join(DATA);
-    [data.clone(), data.join("config"), data.join("local")].iter().any(|p| std::fs::symlink_metadata(p).is_ok_and(|m| m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0))
+    [data.clone(), data.join("config"), data.join("local")].iter().any(|p| std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink()))
 }
 
 /// The exe's final path: a junction, symbolic link or subst drive on the way resolved (the
