@@ -192,6 +192,10 @@ fn where_text(ev: &Evidence, tenant: Option<&str>, domain: Option<&str>, off: i6
                 crate::events::Dest::Msa => "",
             };
             let mut t = fill(ct::backed(b.dest), &[("where", &h(place, 120)), ("date", &ct::date(b.time, off))]);
+            if let Some(l) = b.by_letter.as_deref().filter(|_| !on_cards.iter().any(|k| k.eq_ignore_ascii_case(&b.protector))) {
+                t.push(' ');
+                t.push_str(&fill(ct::BACKED_LETTER, &[("letter", &h(l, 8))]));
+            }
             if b.older {
                 t.push(' ');
                 t.push_str(ct::OLDER);

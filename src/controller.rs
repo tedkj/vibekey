@@ -1622,7 +1622,7 @@ impl App {
         // nothing is called older there.
         let current: Option<Vec<String>> = st.recovery_ids.as_ref().and_then(|m| m.get(&e.id).cloned());
         let known = if st.refreshing && st.read_at.is_none() { Known::Pending } else { st.events_known };
-        backup::evidence(&st.events, known, &e.id, e.letter.as_deref(), current.as_deref())
+        backup::evidence(&st.events, known, &e.id, e.letter.as_deref(), e.system, current.as_deref())
     }
 
     /// No volume shows a BitLocker state (the property is unknown, or no volume with a disk in

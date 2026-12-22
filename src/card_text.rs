@@ -31,6 +31,7 @@ pub const BACKED_ENTRA: &str = "Windows backed the key up to the work account {w
 pub const BACKED_AD: &str = "Windows backed the key up to the domain {where} ({date}).";
 pub const BACKED_MSA: &str = "Windows backed the key up to a Microsoft account ({date}). Find it at aka.ms/myrecoverykey, signed in as that account.";
 pub const OLDER: &str = "Note: what was backed up is an older key, not this one.";
+pub const BACKED_LETTER: &str = "That was for the drive that was {letter} on that date, which may be another drive.";
 pub const BACKED_WHICH: &str = "That backup is of the key with ID {id8} only; Windows cannot show a backup of any other key of this drive.";
 pub const BACKED_WHICH_UNKNOWN: &str = "Which of this drive's keys was backed up is not known.";
 pub const NO_BACKUP: &str = "Windows cannot show any backup of this key. This card may be the only copy.";
@@ -90,7 +91,7 @@ pub fn fill(text: &str, holes: &[(&str, &str)]) -> String {
 }
 
 /// Every text, for the tests.
-pub const ALL: [&str; 34] = [
-    FILE_NAME, PAGE_TITLE, CARD_TITLE, PC, MAKE_MODEL, SERIAL, DRIVE, KEY_ID, KEY, DATE, CUT, UNKNOWN, WHAT_H, WHAT, WHEN_H, WHEN, HOW_H, HOW, WHERE_H, BACKED_ENTRA, BACKED_AD, BACKED_MSA, OLDER, BACKED_WHICH, BACKED_WHICH_UNKNOWN, NO_BACKUP, NO_BACKUP_KNOWN, LINKED,
+pub const ALL: [&str; 35] = [
+    FILE_NAME, PAGE_TITLE, CARD_TITLE, PC, MAKE_MODEL, SERIAL, DRIVE, KEY_ID, KEY, DATE, CUT, UNKNOWN, WHAT_H, WHAT, WHEN_H, WHEN, HOW_H, HOW, WHERE_H, BACKED_ENTRA, BACKED_AD, BACKED_MSA, OLDER, BACKED_LETTER, BACKED_WHICH, BACKED_WHICH_UNKNOWN, NO_BACKUP, NO_BACKUP_KNOWN, LINKED,
     KEEP, TECH_H, METHOD, PROTECTOR, THIS_ONE, MADE_WITH,
 ];

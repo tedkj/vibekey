@@ -21,6 +21,10 @@ pub struct Backed {
     pub protector: String,
     /// Its protector is not among the volume's recovery passwords now (known after Read keys).
     pub older: bool,
+    /// The drive's letter, when it is all that ties the backup to this drive: the event names no
+    /// volume, the drive is not the Windows one, and the key is not known to be among its own. The
+    /// letter may have been another drive's then.
+    pub by_letter: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -52,19 +56,20 @@ pub fn about(e: &BackupEvent, volume_id: &str, letter: Option<&str>) -> bool {
     letter.is_some_and(|l| e.mount.trim_end_matches('\\').eq_ignore_ascii_case(l))
 }
 
-/// The evidence for one volume. `current`: its recovery passwords' ids, once read (None before).
-pub fn evidence(events: &[BackupEvent], known: Known, volume_id: &str, letter: Option<&str>, current: Option<&[String]>) -> Evidence {
+/// The evidence for one volume (`system`: the one Windows runs from). `current`: its recovery
+/// passwords' ids, once read (None before).
+pub fn evidence(events: &[BackupEvent], known: Known, volume_id: &str, letter: Option<&str>, system: bool, current: Option<&[String]>) -> Evidence {
     if known != Known::Read {
         return Evidence { known, ..Evidence::default() };
     }
     let mine: Vec<&BackupEvent> = events.iter().filter(|e| about(e, volume_id, letter)).collect();
     // Newest first, ties by id: a total order whatever order the log gave.
     let newest = |ok: bool| mine.iter().filter(|e| e.ok == ok).max_by_key(|e| (e.time, e.id)).copied();
-    let backed = newest(true).map(|e| Backed {
-        dest: e.dest,
-        time: e.time,
-        protector: e.protector.clone(),
-        older: !e.protector.is_empty() && current.is_some_and(|c| !c.iter().any(|id| id.eq_ignore_ascii_case(&e.protector))),
+    let backed = newest(true).map(|e| {
+        let own = current.is_some_and(|c| c.iter().any(|id| id.eq_ignore_ascii_case(&e.protector)));
+        let older = !e.protector.is_empty() && current.is_some() && !own;
+        let by_letter = letter.filter(|_| e.volume.is_empty() && !system && !own && !older).map(str::to_string);
+        Backed { dest: e.dest, time: e.time, protector: e.protector.clone(), older, by_letter }
     });
     let failed = newest(false).filter(|f| backed.as_ref().is_none_or(|b| f.time > b.time)).map(|e| Failed { dest: e.dest, time: e.time, error: e.error });
     Evidence { backed, failed, known }
@@ -99,6 +104,9 @@ pub fn line(ev: &Evidence, tenant: Option<&str>, domain: Option<&str>, date: &dy
             let mut s = format!("Key backed up to: {} ({})", dest_words(b.dest, tenant, domain), date(b.time));
             if b.older {
                 s.push_str("; the backed-up key is an older one: back up the current key");
+            }
+            if let Some(l) = &b.by_letter {
+                s.push_str(&format!(", for the drive that was {l} on that date. That may be another drive; Read keys can tell"));
             }
             s.push('.');
             s
