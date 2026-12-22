@@ -110,7 +110,7 @@ pub struct Services {
     pub reveal: Box<dyn Fn(&Path)>,
     /// Open a page or the card (a shell call: on its own thread in the real app).
     pub open: Box<dyn Fn(Opening)>,
-    /// Save As for the card: the path picked, or None.
+    /// Save As for the card, with this name (or whole path) filled in: the path picked, or None.
     pub save_dialog: SaveDialog,
     pub system: Arc<dyn System>,
     /// Unix seconds now.
@@ -580,6 +580,20 @@ fn html_path(p: PathBuf) -> PathBuf {
     let mut s = p.into_os_string();
     s.push(".html");
     PathBuf::from(s)
+}
+
+/// Save As, answered with the card's path (`html_path`). Windows asks before a file is replaced,
+/// but only about the name as typed: when ".html" added to it names a file that is already there,
+/// Save As opens again with that name filled in, so Windows asks about that one too.
+fn ask_path(dialog: &SaveDialog, mut name: String, owner: isize) -> Option<PathBuf> {
+    loop {
+        let typed = dialog(&name, owner)?;
+        let path = html_path(typed.clone());
+        if path == typed || std::fs::symlink_metadata(&path).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+            return Some(path);
+        }
+        name = path.to_string_lossy().into_owned();
+    }
 }
 
 /// "9:59".
@@ -2035,7 +2049,7 @@ impl App {
         self.choosing.set(true);
         let dialog = self.svc.save_dialog.clone();
         let owner = (self.svc.hwnd)();
-        self.bg_on(None, move || Msg::Chosen { seq, path: dialog(&name, owner) });
+        self.bg_on(None, move || Msg::Chosen { seq, path: ask_path(&dialog, name, owner) });
     }
 
     /// Save As answered. A path picked after the Save card dialog closed (the keys forgotten
@@ -2046,7 +2060,7 @@ impl App {
         if seq != self.st.borrow().save.seq {
             return;
         }
-        self.check_folder(html_path(path));
+        self.check_folder(path);
     }
 
     fn check_folder(&self, path: PathBuf) {
