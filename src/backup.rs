@@ -57,8 +57,9 @@ pub fn about(e: &BackupEvent, volume_id: &str, letter: Option<&str>) -> bool {
 }
 
 /// The evidence for one volume (`system`: the one Windows runs from). `current`: its recovery
-/// passwords' ids, once read (None before).
-pub fn evidence(events: &[BackupEvent], known: Known, volume_id: &str, letter: Option<&str>, system: bool, current: Option<&[String]>) -> Evidence {
+/// passwords' ids and when they were read (None before). A backup made after that is
+/// not called older: its key may be a new one the read could not see.
+pub fn evidence(events: &[BackupEvent], known: Known, volume_id: &str, letter: Option<&str>, system: bool, current: Option<(&[String], i64)>) -> Evidence {
     if known != Known::Read {
         return Evidence { known, ..Evidence::default() };
     }
@@ -66,8 +67,8 @@ pub fn evidence(events: &[BackupEvent], known: Known, volume_id: &str, letter: O
     // Newest first, ties by id: a total order whatever order the log gave.
     let newest = |ok: bool| mine.iter().filter(|e| e.ok == ok).max_by_key(|e| (e.time, e.id)).copied();
     let backed = newest(true).map(|e| {
-        let own = current.is_some_and(|c| c.iter().any(|id| id.eq_ignore_ascii_case(&e.protector)));
-        let older = !e.protector.is_empty() && current.is_some() && !own;
+        let own = current.is_some_and(|(ids, _)| ids.iter().any(|id| id.eq_ignore_ascii_case(&e.protector)));
+        let older = !e.protector.is_empty() && current.is_some_and(|(_, read)| e.time <= read) && !own;
         let by_letter = letter.filter(|_| e.volume.is_empty() && !system && !own && !older).map(str::to_string);
         Backed { dest: e.dest, time: e.time, protector: e.protector.clone(), older, by_letter }
     });

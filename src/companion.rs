@@ -1047,7 +1047,8 @@ fn status(l: &Line, s: &Services) -> Outcome<J> {
         // The current recovery passwords' ids, once read without a failure (the window's
         // `recovery_ids`): only then can a backup be called older.
         let current: Option<Vec<String>> = read.filter(|i| !i.failures.iter().any(|f| f.what == crate::fve::what::PROTECTORS || f.what == crate::fve::what::TYPE)).map(|i| i.recovery_ids().map(str::to_string).collect());
-        let ev = backup::evidence(&events, known, &r.id, r.letter.as_deref(), r.system, current.as_deref());
+        // Read just now, with the events: no backup is newer than the ids.
+        let ev = backup::evidence(&events, known, &r.id, r.letter.as_deref(), r.system, current.as_deref().map(|ids| (ids, i64::MAX)));
         let older = ev.backed.as_ref().and_then(|b| (current.is_some() && !b.protector.is_empty()).then_some(b.older));
         if enc {
             let evidence = match known {

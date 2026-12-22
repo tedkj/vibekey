@@ -478,6 +478,8 @@ struct State {
     /// password): kept after the keys are forgotten, so "the backed-up key is an older one" is
     /// still said. None before any Read keys.
     recovery_ids: Option<HashMap<String, Vec<String>>>,
+    /// When that key-read answered.
+    ids_at: i64,
     held: bool,
     /// The last Read keys read no recovery key: its 10 minutes end without a word, as nothing
     /// was held to forget.
@@ -1220,6 +1222,7 @@ impl App {
                     // Only volumes whose ids were really read (no protector list or type that
                     // failed): a volume missing here is never called "older".
                     st.recovery_ids = Some(st.infos.iter().filter(|i| !i.failures.iter().any(|f| f.what == what::PROTECTORS || f.what == what::TYPE)).map(|i| (i.device.clone(), i.recovery_ids().map(str::to_string).collect())).collect());
+                    st.ids_at = (self.svc.now)();
                     if let Some(e) = events {
                         st.events = e;
                         st.events_known = Known::Read;
@@ -1622,7 +1625,7 @@ impl App {
         // nothing is called older there.
         let current: Option<Vec<String>> = st.recovery_ids.as_ref().and_then(|m| m.get(&e.id).cloned());
         let known = if st.refreshing && st.read_at.is_none() { Known::Pending } else { st.events_known };
-        backup::evidence(&st.events, known, &e.id, e.letter.as_deref(), e.system, current.as_deref())
+        backup::evidence(&st.events, known, &e.id, e.letter.as_deref(), e.system, current.as_deref().map(|ids| (ids, st.ids_at)))
     }
 
     /// No volume shows a BitLocker state (the property is unknown, or no volume with a disk in
