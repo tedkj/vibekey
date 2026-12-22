@@ -1991,7 +1991,9 @@ impl App {
             opts
         };
         if options.is_empty() {
-            self.toast("No recovery key is held: Read keys first.", ToastKind::Info, None);
+            // Keys held for a drive pulled since: its row is gone, its keys stay until forgotten.
+            let held = !lock(&self.keys).is_empty();
+            self.toast(if held { "The drive this key is for is no longer connected. Plug it in and press F5." } else { "No recovery key is held: Read keys first." }, ToastKind::Info, None);
             return;
         }
         {
