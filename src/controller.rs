@@ -1640,7 +1640,9 @@ impl App {
         }
         let info = st.infos.iter().find(|i| i.device == e.id);
         match (&e.shell, info) {
-            (Shell::Encrypting | Shell::Decrypting, Some(i)) => bl::conversion_words(i.conversion, i.percent, i.flags),
+            // Read keys' own words (with the percent) only while no newer volume list says more, and
+            // only when it found the disk converting too.
+            (Shell::Encrypting | Shell::Decrypting, Some(i)) if st.keys_run >= st.volumes_run && matches!(i.conversion, Some(2..=5)) => bl::conversion_words(i.conversion, i.percent, i.flags),
             (Shell::Suspended, Some(i)) if i.suspend_count.is_some() => format!("Encrypted, {}", bl::suspend_words(i.suspend_count).to_lowercase()),
             (s, _) => s.line(),
         }
