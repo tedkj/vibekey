@@ -1634,6 +1634,24 @@ impl App {
         bl::no_bitlocker(&st.volumes, &st.infos)
     }
 
+    /// A newer volume list knows whether conversion is still under way but has no
+    /// percentage. Never combine its state with the previous conversion's progress.
+    fn conversion_state(st: &State, e: &Entry, i: &VolumeInfo) -> (String, String) {
+        if st.volumes_run > st.keys_run && (matches!(i.conversion, Some(2..=5)) || matches!(e.shell, Shell::Encrypting | Shell::Decrypting)) {
+            let (conversion, protection) = match e.shell {
+                Shell::On => ("Fully encrypted", "On"),
+                Shell::Off => ("Fully decrypted", "Off"),
+                Shell::Encrypting => ("Encrypting", "Not read"),
+                Shell::Decrypting => ("Decrypting", "Not read"),
+                Shell::Suspended => ("Fully encrypted", "Suspended"),
+                _ => ("Not read", "Not read"),
+            };
+            return (conversion.into(), protection.into());
+        }
+        let protection = if i.waiting() { bl::WAITING_PROTECTION.into() } else { bl::protection_words(i.protection, i.conversion) };
+        (bl::conversion_words(i.conversion, i.percent, i.flags), protection)
+    }
+
     fn row_line(st: &State, e: &Entry) -> String {
         if !e.media {
             return "No disk in the drive".into();
@@ -1645,7 +1663,7 @@ impl App {
         match (&e.shell, info) {
             // Read keys' own words (with the percent) only while no newer volume list says more, and
             // only when it found the disk converting too.
-            (Shell::Encrypting | Shell::Decrypting, Some(i)) if st.keys_run >= st.volumes_run && matches!(i.conversion, Some(2..=5)) => bl::conversion_words(i.conversion, i.percent, i.flags),
+            (Shell::Encrypting | Shell::Decrypting, Some(i)) if matches!(i.conversion, Some(2..=5)) => Self::conversion_state(st, e, i).0,
             (Shell::Suspended, Some(i)) if i.suspend_count.is_some() => format!("Encrypted, {}", bl::suspend_words(i.suspend_count).to_lowercase()),
             (s, _) => s.line(),
         }
@@ -1804,8 +1822,9 @@ impl App {
         pairs.push(pair("Volume ID", guid, true));
         if let Some(i) = info {
             pairs.push(pair("Method", bl::method_words(i.method, &i.hardware), false));
-            pairs.push(pair("Conversion", bl::conversion_words(i.conversion, i.percent, i.flags), false));
-            pairs.push(pair("Protection", if i.waiting() { bl::WAITING_PROTECTION.into() } else { bl::protection_words(i.protection, i.conversion) }, false));
+            let (conversion, protection) = Self::conversion_state(st, e, i);
+            pairs.push(pair("Conversion", conversion, false));
+            pairs.push(pair("Protection", protection, false));
             if i.protection == Some(0) && i.conversion == Some(1) && !i.waiting() {
                 pairs.push(pair("Suspended", bl::suspend_words(i.suspend_count), false));
             }
@@ -1939,8 +1958,8 @@ impl App {
             r.push_str(&format!("\n{}{}, {size}\n", e.name, if e.system { " [Windows]" } else { "" }));
             r.push_str(&format!("  State: {}\n", Self::row_line(&st, e)));
             if let Some(i) = st.infos.iter().find(|i| i.device == e.id) {
-                let protection = if i.waiting() { bl::WAITING_PROTECTION.into() } else { bl::protection_words(i.protection, i.conversion) };
-                r.push_str(&format!("  Method: {}\n  Conversion: {}\n  Protection: {protection}\n  Lock: {}\n", bl::method_words(i.method, &i.hardware), bl::conversion_words(i.conversion, i.percent, i.flags), bl::lock_words(i.lock)));
+                let (conversion, protection) = Self::conversion_state(&st, e, i);
+                r.push_str(&format!("  Method: {}\n  Conversion: {conversion}\n  Protection: {protection}\n  Lock: {}\n", bl::method_words(i.method, &i.hardware), bl::lock_words(i.lock)));
                 for p in &i.protectors {
                     let (h, t) = bl::key_id_parts(&p.id);
                     r.push_str(&format!("  Protector: {}, key ID {h}{t}\n", bl::protector_words(p.kind)));
