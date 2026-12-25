@@ -61,6 +61,7 @@ export component SaveDialog {
             Text { text: "Card for"; font-size: Type.small; color: Theme.ink-3; }
             RadioGroup {
                 label: "Card for";
+                enabled: !root.busy;
                 options: root.options;
                 selected: root.pick;
                 controlled: true;

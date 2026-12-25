@@ -2029,6 +2029,10 @@ impl App {
     fn save_pick(&self, i: i32) {
         let refresh = {
             let mut st = self.st.borrow_mut();
+            // Rechecking the folder would invalidate the result of the current write.
+            if st.save.writing {
+                return;
+            }
             if i >= 0 && (i as usize) < st.save.options.len() {
                 st.save.pick = i as usize;
             }
@@ -2045,7 +2049,7 @@ impl App {
     /// (the shown key's hide, the keys' wipe) and the sleep wipe go on while it is open; then the
     /// folder's warnings on a worker.
     fn save_choose(&self) {
-        if self.choosing.get() {
+        if self.choosing.get() || self.st.borrow().save.writing {
             return;
         }
         let (name, seq) = {
@@ -2073,6 +2077,9 @@ impl App {
     fn check_folder(&self, path: PathBuf) {
         let (seq, volumes) = {
             let mut st = self.st.borrow_mut();
+            if st.save.writing {
+                return;
+            }
             st.save.seq += 1;
             st.save.path = Some(path.clone());
             st.save.warnings = None;
