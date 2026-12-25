@@ -12,10 +12,12 @@ pub struct SystemInfo {
 
 /// Placeholders makers leave in: shown as nothing rather than as a serial.
 fn placeholder(s: &str) -> bool {
-    let l = s.trim().to_ascii_lowercase();
-    l.is_empty()
-        || l.chars().all(|c| c == '0' || c == ' ' || c == '.')
-        || ["to be filled by o.e.m.", "default string", "system serial number", "system product name", "system manufacturer", "not specified", "none", "n/a", "123456789"].contains(&l.as_str())
+    let s = s.trim();
+    s.is_empty()
+        || s.bytes().all(|c| matches!(c, b'0' | b' ' | b'.'))
+        || ["to be filled by o.e.m.", "default string", "system serial number", "system product name", "system manufacturer", "not specified", "none", "n/a", "123456789"]
+            .iter()
+            .any(|p| s.eq_ignore_ascii_case(p))
 }
 
 /// The strings after a structure's formatted area: `n` (1-based) of the set that starts at
@@ -32,7 +34,7 @@ fn string_at(d: &[u8], at: usize, n: u8) -> Option<String> {
             return None; // the double NUL: the set ended
         }
         if k == n {
-            let s = String::from_utf8_lossy(&d[i..end]).into_owned();
+            let s = String::from_utf8_lossy(&d[i..end]);
             return Some(crate::text::clean_max(&s, 64));
         }
         k = k.checked_add(1)?;

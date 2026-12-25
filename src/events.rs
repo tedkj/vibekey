@@ -91,20 +91,19 @@ fn unescape(s: &str) -> Option<String> {
     Some(out)
 }
 
-/// The text of the first element `<tag …>text</tag>` (None if missing or empty-tag).
-fn element<'a>(xml: &'a str, tag: &str) -> Option<&'a str> {
-    let open = format!("<{tag}");
+/// The first EventID's text (None if missing or empty-tag).
+fn event_id(xml: &str) -> Option<&str> {
+    const OPEN: &str = "<EventID";
     let mut from = 0;
-    while let Some(i) = xml[from..].find(&open) {
-        let at = from + i + open.len();
+    while let Some(i) = xml[from..].find(OPEN) {
+        let at = from + i + OPEN.len();
         let next = xml[at..].chars().next()?;
         if next == '>' || next == ' ' {
             let gt = at + xml[at..].find('>')?;
             if xml[..gt].ends_with('/') {
                 return None;
             }
-            let close = format!("</{tag}>");
-            let end = gt + 1 + xml[gt + 1..].find(&close)?;
+            let end = gt + 1 + xml[gt + 1..].find("</EventID>")?;
             return Some(&xml[gt + 1..end]);
         }
         from = at;
@@ -112,12 +111,9 @@ fn element<'a>(xml: &'a str, tag: &str) -> Option<&'a str> {
     None
 }
 
-/// An attribute's value in the first `<tag …>`, either quote style.
-fn attribute<'a>(xml: &'a str, tag: &str, name: &str) -> Option<&'a str> {
-    let i = xml.find(&format!("<{tag} "))?;
-    let head = &xml[i..i + xml[i..].find('>')?];
-    let key = format!("{name}=");
-    let j = head.find(&key)? + key.len();
+/// An attribute's value in the opening tag, either quote style. The key includes `=`.
+fn attribute<'a>(head: &'a str, key: &str) -> Option<&'a str> {
+    let j = head.find(key)? + key.len();
     let q = head[j..].chars().next()?;
     if q != '\'' && q != '"' {
         return None;
@@ -134,7 +130,7 @@ fn data(xml: &str) -> Vec<(String, String)> {
         rest = &rest[i..];
         let Some(gt) = rest.find('>') else { break };
         let head = &rest[..gt];
-        let name = attribute(head_with_close(head).as_str(), "Data", "Name").map(str::to_string);
+        let name = attribute(head, "Name=").map(str::to_string);
         if head.ends_with('/') {
             if let Some(n) = name {
                 out.push((n, String::new()));
@@ -157,10 +153,6 @@ fn data(xml: &str) -> Vec<(String, String)> {
         }
     }
     out
-}
-
-fn head_with_close(head: &str) -> String {
-    format!("{head}>")
 }
 
 /// "2026-03-14T09:21:44.2960417Z" as Unix seconds.
@@ -197,9 +189,11 @@ pub fn parse_event(xml: &str) -> Option<BackupEvent> {
     if xml.len() > 64 * 1024 {
         return None;
     }
-    let id: u32 = element(xml, "EventID")?.trim().parse().ok()?;
+    let id: u32 = event_id(xml)?.trim().parse().ok()?;
     let (dest, ok) = kind(id)?;
-    let time = parse_time(attribute(xml, "TimeCreated", "SystemTime")?)?;
+    let start = xml.find("<TimeCreated ")?;
+    let (head, _) = xml[start..].split_once('>')?;
+    let time = parse_time(attribute(head, "SystemTime=")?)?;
     let fields = data(xml);
     let get = |n: &str| fields.iter().find(|(k, _)| k == n).map(|(_, v)| v.as_str());
     let mount = crate::text::clean_max(get("VolumeMountPoint").unwrap_or(""), 64);
