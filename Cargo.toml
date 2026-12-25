@@ -106,6 +106,10 @@ opt-level = 3
 panic = "abort"
 strip = true
 
+# Keep the renderer and other dependencies at their speed setting.
+[profile.release.package.vibekey]
+opt-level = "s"
+
 # Slint 1.19.1 with one addition: SharedString::wipe_if_unique, so a recovery key that was
 # shown is zeroed in memory before it is freed (vendor/README.md).
 [patch.crates-io]
